@@ -106,11 +106,28 @@ class Manager:
             self.store.reset_execution_budget(task_id)
             await self.execute_request(task_id,context,start)
             return
-        from .question_parser import extract_question, resolve_context, OPERATIONAL
+        from .question_parser import extract_question, resolve_context, knowledge_only, measured_followup, OPERATIONAL
         parent_id = task['request'].get('parent_task_id')
         parent = self.store.read_request_context(parent_id, task['owner']) if parent_id else None
         outer_start = time.monotonic()
-        if parent and set(parent['parsed_request']['intents']) & OPERATIONAL and task['request']['clarification_answers']:
+        question = task['request']['question']
+        explicit_knowledge = knowledge_only(question)
+        for value in task['request'].get('clarification_answers', {}).values():
+            if knowledge_only(value):
+                question = (parent or {}).get('original_question', question) + '。' + value
+                explicit_knowledge = True
+                break
+        if explicit_knowledge:
+            request = {**task['request'], 'question':question, 'clarification_answers':{}}
+            brief = await self.outer.build({**task, 'request':request})
+            parsed = extract_question(question)
+            parsed.intents = ['knowledge_qa']
+            brief = brief.model_copy(update=dict(intent='knowledge_qa', normalized_question=question,
+                parsed_question=parsed, direct_answer=None, missing_information=[], plan=[], analysis_branches=[],
+                confirmed_context={'requires_operational_data':False}, goals=[question], missing_capabilities=[],
+                skills=[skill for skill in brief.skills if skill['id']=='knowledge']))
+            context = resolve_context({**task, 'request':request}, parsed, self.tools.runtime)
+        elif parent and set(parent['parsed_request']['intents']) & OPERATIONAL and task['request']['clarification_answers']:
             context, brief = await self.resolve_clarification(task, parent)
         else:
             self.store.update(task_id, stage="outer")
@@ -126,7 +143,15 @@ class Manager:
             self.store.record_step(task_id,{"stage":"outer_parse","status":"degraded" if brief.orchestration_degraded else "completed","error":brief.orchestration_error,"elapsed_seconds":time.monotonic()-outer_start})
             question = brief.contextual_question or task['request']['question']
             parsed = brief.parsed_question or extract_question(question)
-            context = resolve_context({**task, 'request': {**task['request'], 'question': question}}, parsed, self.tools.runtime, parent)
+            request = {**task['request'], 'question':question}
+            followup = measured_followup(task['request']['question'], previous_context if history else None, task['request'])
+            if followup:
+                request, parsed = followup
+            elif any(term in task['request']['question'] for term in ('锌','碱金属','碱负荷')):
+                if not all(term in question for term in ('锌','碱金属','碱负荷') if term in task['request']['question']):
+                    request['question'] = task['request']['question']
+                    parsed = extract_question(request['question'])
+            context = resolve_context({**task, 'request':request}, parsed, self.tools.runtime, parent)
         from .workflow import build_execution_plan
         build_execution_plan(context)
         if set(context["parsed_request"]["intents"]) & OPERATIONAL:

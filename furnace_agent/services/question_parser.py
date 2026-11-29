@@ -12,6 +12,33 @@ TZ = ZoneInfo("Asia/Shanghai")
 OPERATIONAL = {"data_query", "calculation", "state_analysis", "attribution"}
 
 
+def knowledge_only(question):
+    if re.search(r'(?:只|仅)(?:需要|需|要)?(?:检索|查询|查阅|查|参考|使用|看)\s*(?:文献|知识库|资料)', question):
+        return True
+    return bool(re.search(r'模型|计算', question) and '实测' in question
+                and re.search(r'区别|差别|差异|不同', question)
+                and not re.search(r'\d+号(?:高)?炉|本炉|该测点|\d{4}年|\d{4}-\d', question))
+
+
+def measured_followup(question, previous, request):
+    """Inherit confirmed dimensions only for an explicit return to measured temperatures."""
+    if not previous or not re.search(r'(?:先|只|继续).*(?:实测|真实)温度', question):
+        return None
+    parsed = extract_question(question)
+    prior = previous.get('parsed_request', {})
+    scope = previous.get('resolved_context', {})
+    same_furnace = not parsed.furnace_number or parsed.furnace_number == prior.get('furnace_number')
+    parsed.furnace_number = parsed.furnace_number or prior.get('furnace_number')
+    if same_furnace and not any((parsed.tuyere, parsed.point_id, parsed.sensor_id, parsed.elevation_m)):
+        for key in ('tuyere','point_id','sensor_id','elevation_m'):
+            setattr(parsed, key, prior.get(key))
+    parsed.intents = ['data_query']
+    effective = dict(request)
+    if not parsed.time_expression and not re.search(r'昨天|年|月|最近|今天', question):
+        effective['time_range'] = effective.get('time_range') or scope.get('time_range')
+    return effective, parsed
+
+
 def location_number(text):
     if text.isdigit(): return int(text)
     digits={"一":1,"二":2,"两":2,"三":3,"四":4,"五":5,"六":6,"七":7,"八":8,"九":9}
@@ -150,7 +177,8 @@ def resolve_context(task, parsed, source, parent=None, *, goal=None, goal_parse=
     if set(answers) - allowed: raise ValueError("未知补充字段")
     original = goal or (parent["original_question"] if parent else request["question"])
     from .analysis_flow import branches_for
-    branches = branches_for(original, parsed)
+    branches = [] if knowledge_only(original) else branches_for(original, parsed)
+    parsed.terms = list(dict.fromkeys([*parsed.terms, *(term for term in ('碱金属','碱负荷','锌','钾负荷') if term in original)]))
     if branches: parsed.intents = list(dict.fromkeys([*parsed.intents, "state_analysis", "calculation"]))
     reference = parent["reference_time"] if parent else task["created"]
     invalid_location = False
