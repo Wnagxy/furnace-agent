@@ -6,7 +6,22 @@ window.RiskView = (() => {
     host.append(element("div","risk-scope",place));
     if(scope.time_range) host.append(element("p","risk-period",`北京时间：${ResultView.stamp(scope.time_range.start)} 至 ${ResultView.stamp(scope.time_range.end)}（结束时刻不含）`));
     if(scope.requested_time_range && JSON.stringify(scope.requested_time_range)!==JSON.stringify(scope.time_range)) host.append(element("p","risk-period",`原查询范围：${ResultView.stamp(scope.requested_time_range.start)} 至 ${ResultView.stamp(scope.requested_time_range.end)}；上方为实际算法窗口。`));
-    host.append(element("p","risk-conclusion",value.conclusion));
+    if (value.answer_items?.length) {
+      const answers = element('section','risk-overview');
+      for (const item of value.answer_items) {
+        const paragraph = element('p','risk-conclusion');
+        paragraph.append(element('strong','',item.question),document.createTextNode(' '+item.text));
+        if (item.evidence_label) {
+          const button = element('button','text-button risk-inline-evidence',item.evidence_label+' ↗');
+          button.onclick = () => openEvidence('association',null,item.row_index);
+          paragraph.append(button);
+        }
+        answers.append(paragraph);
+      }
+      host.append(answers);
+    } else {
+      host.append(element("p","risk-conclusion",value.conclusion));
+    }
     const refs=(parent,ids)=>{for(const id of ids||[]){const c=value.cards.find(c=>c.id===id);if(c){const b=element('button','text-button',c.title+' ↗');b.onclick=()=>openEvidence(id);parent.append(b);}}};
     if(value.narrative){
       const cause=value.narrative.cause_analysis;
@@ -125,8 +140,17 @@ window.RiskView = (() => {
     const cursor=document.createElementNS(ns,'line'), dot=document.createElementNS(ns,'circle');
     cursor.setAttribute('stroke','#8196ab');cursor.setAttribute('stroke-dasharray','4 3');
     dot.setAttribute('r','4');dot.setAttribute('fill','#2461a1');
-    svg.append(cursor,dot);
-    const readout=element('p','chart-reading','悬停或使用方向键查看北京时间与数值');
+    const tooltip=document.createElementNS(ns,'g');
+    const background=document.createElementNS(ns,'rect');
+    background.setAttribute('width','126');background.setAttribute('height','39');
+    background.setAttribute('rx','5');
+    const timeText=document.createElementNS(ns,'text'), valueText=document.createElementNS(ns,'text');
+    timeText.setAttribute('x','9');timeText.setAttribute('y','15');
+    valueText.setAttribute('x','9');valueText.setAttribute('y','30');
+    tooltip.setAttribute('class','chart-point-tooltip');
+    tooltip.append(background,timeText,valueText);
+    svg.append(cursor,dot,tooltip);
+    svg.setAttribute('aria-description','使用左右方向键查看各采样点的北京时间与数值');
     let index=0;
     function select(i) {
       index=Math.max(0,Math.min(points.length-1,i));
@@ -135,12 +159,15 @@ window.RiskView = (() => {
       cursor.style.display='';
       const available=Number.isFinite(point.value);
       dot.style.display=available?'':'none';
-      if(available){dot.setAttribute('cx',px);dot.setAttribute('cy',y(point.value));}
-      readout.textContent=ResultView.stamp(point.time)+' · '+(available?ResultView.number(point.value)+' '+series.unit:'该时刻缺测');
+      const py=available?y(point.value):90;
+      if(available){dot.setAttribute('cx',px);dot.setAttribute('cy',py);}
+      tooltip.setAttribute('transform',`translate(${px>498?px-136:px+10},${Math.max(3,py-46)})`);
+      timeText.textContent=ResultView.stamp(point.time);
+      valueText.textContent=available?ResultView.number(point.value)+' '+series.unit:'该时刻缺测';
+      tooltip.style.display='';
     }
     function clear() {
-      cursor.style.display=dot.style.display='none';
-      readout.textContent='悬停或使用方向键查看北京时间与数值';
+      cursor.style.display=dot.style.display=tooltip.style.display='none';
     }
     clear();
     svg.setAttribute('tabindex','0');
@@ -159,9 +186,9 @@ window.RiskView = (() => {
       if(!['ArrowLeft','ArrowRight'].includes(event.key))return;
       event.preventDefault();select(index+(event.key==='ArrowLeft'?-1:1));
     });
-    block.append(svg,readout);return block;
+    block.append(svg);return block;
   }
-  function renderCardBody(card, host) {
+  function renderCardBody(card, host, rowIndex=null) {
     for(const series of card.series)host.append(chart(series));
     if(card.rows.length){
       let offset=Math.min(200,card.rows.length);
@@ -174,26 +201,28 @@ window.RiskView = (() => {
       };
       more.onclick=()=>loadThrough(offset+200);
       more.hidden=offset>=card.rows.length;
+      const highlight=index=>{
+        loadThrough(index+1);
+        const row=table.wrap.querySelector('table').rows[index+1];
+        table.wrap.querySelector('.evidence-row-selected')?.classList.remove('evidence-row-selected');
+        row.classList.add('evidence-row-selected');
+        row.scrollIntoView({block:'nearest',inline:'nearest'});
+      };
       if(card.row_links?.length){
         const links=element('div','risk-row-links');
         for(const link of card.row_links){
           const button=element('button','text-button',link.label+' ↓');
-          button.onclick=()=>{
-            loadThrough(link.index+1);
-            const row=table.wrap.querySelector('table').rows[link.index+1];
-            table.wrap.querySelector('.evidence-row-selected')?.classList.remove('evidence-row-selected');
-            row.classList.add('evidence-row-selected');
-            row.scrollIntoView({block:'center',inline:'nearest'});
-          };
+          button.onclick=()=>highlight(link.index);
           links.append(button);
         }
         host.append(links);
       }
       host.append(table.wrap,more,element('p','source-meta',`共 ${card.rows.length} 条记录。`));
+      if(card.row_links?.some(link=>link.index===rowIndex)) highlight(rowIndex);
     }
     if(card.source_refs.length)host.append(element('p','source-meta','结果引用：'+card.source_refs.filter(Boolean).join('、')));
   }
-  async function openEvidence(id, evidenceId=null) {
+  async function openEvidence(id, evidenceId=null, rowIndex=null) {
     if(!task?.task_id)return;
     const taskId=task.task_id;openDrawer('source-dialog');const request=++sourceRequest;
     $('source-title').textContent='正在加载依据';$('source-meta').textContent='';$('source-content').replaceChildren();$('copy-source').disabled=true;
@@ -216,7 +245,12 @@ window.RiskView = (() => {
         }
         currentSource=JSON.stringify(card,null,2);$('copy-source').disabled=false;return;
       }
-      renderCardBody(card,host);
+      if(id==='association'){
+        const daily=element('button','text-button','查看工况与响应逐日数据 ↗');
+        daily.onclick=()=>openEvidence('aligned');
+        host.append(daily);
+      }
+      renderCardBody(card,host,rowIndex);
       currentSource=JSON.stringify(card,null,2);$('copy-source').disabled=false;
     }catch(error){if(request===sourceRequest)$('source-content').textContent=error.message;}
   }

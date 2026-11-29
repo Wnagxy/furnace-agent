@@ -22,9 +22,10 @@ def requested_factors(question):
     ) if word in question]
 
 
-def report_overview(report, pairs, question, actions):
+def report_overview(report, pairs, actions, factors, row_links):
     targets = [row for row in report['facts'] if row['primary']]
-    alarms = sum(bool(row['events'] or (row['报警日'] or 0) > 0) for row in targets)
+    alarmed = [row for row in targets if row['events'] or (row['报警日'] or 0) > 0]
+    alarms = len(alarmed)
     assessed = sum(row['报警日'] is not None or bool(row['events']) for row in targets)
     drops = [row['模型累计下降mm'] for row in targets if row['模型累计下降mm'] is not None]
     if alarms:
@@ -39,17 +40,35 @@ def report_overview(report, pairs, question, actions):
              '尚无连续模型残厚结果，侵蚀风险仍需核实')
     missing = len(targets) - assessed
     coverage = f'，另有 {missing} 组缺少检测结果' if assessed and missing else ''
-    lines = [f'{thermal}{coverage}。{model}。']
-    for name, field in requested_factors(question):
-        valid = [p for p in pairs if p['x'] == field and p.get('r') is not None]
-        days = max((p['n'] for p in valid), default=0)
-        basis = f'同期统计最多使用 {days} 个有效配对日' if days else '本次缺少可用的同期相关结果'
-        lines.append(f'{name}方面，{basis}，证据不足以确认其解释此次异常。')
+    readings = [m for row in alarmed for m in row['measures']
+                if m['类型'] == '实测温度' and all(finite(m[k]) for k in ('起值', '末值', '变化'))]
+    evidence = '，'.join(f"{m['指标']} 从 {fmt(m['起值'])} 升至 {fmt(m['末值'])} ℃（升高 {fmt(m['变化'])} ℃）"
+                         if m['变化'] > 0 else
+                         f"{m['指标']} 从 {fmt(m['起值'])} 变为 {fmt(m['末值'])} ℃（变化 {_signed(m['变化'], '℃')}）"
+                         for m in readings[:2 if alarms == 1 else 1])
+    thermal_answer = f'{thermal}{coverage}。'
+    if evidence:
+        thermal_answer += ('例如，' if alarms > 1 else '分析时段首尾实测温度为：') + evidence + '。'
+    items = [{'question':'有没有温度异常？','text':thermal_answer},
+             {'question':'侵蚀风险怎么判断？','text':model+'。'}]
+    for name, field in factors:
+        link = next((link for link in row_links if link['factor'] == field), None)
+        pair = pairs[link['index']] if link else None
+        if pair and pair.get('r') is not None:
+            response = next((m['指标'] for row in targets if row['target_id'] == pair['target_id']
+                             for m in row['measures'] if m.get('sensor_id') == pair['y']), pair['y_name'])
+            basis = f"与 {response} 的同期配对只有 {pair['n']} 天（r = {fmt(pair['r'], 3)}）。同期相关无法确认因果。"
+        else:
+            basis = '本次缺少可用的同期相关结果。'
+        items.append({'question':f'{name}能解释侵蚀吗？',
+                      'text':f'现有证据不足以确认{name}是侵蚀主因。{basis}',
+                      'evidence_label':f'查看{name}证据', 'row_index':link['index'] if link else None})
     if alarms:
-        lines.append('建议先核对报警时段的目标测点与上下左右相邻测点实测温度，再对照同期冷却记录和壁温映射。')
+        items.append({'question':'下一步先核查什么？',
+                      'text':'先核查目标上下左右最近的四个邻点，逐点对比报警时段的实测温度。同标高对照数量不能直接当作四邻点覆盖。'})
     elif actions:
-        lines.append('建议先' + actions[0]['action'].removesuffix('。') + '。')
-    return ''.join(lines)
+        items.append({'question':'下一步先核查什么？','text':actions[0]['action']})
+    return items
 
 
 def build_answer_cards(r,c,it,d4,question=''):
@@ -163,7 +182,7 @@ def risk_presentation(store,task_id,context):
         matches = [(i, pair) for i, pair in enumerate(it['pairs']) if pair['x'] == field]
         matches.sort(key=lambda item: (item[1].get('r') is None, -item[1]['n']))
         for i, pair in matches[:3]:
-            links.append({'index': i, 'label': f"{name}与{pair['y_name']}（{pair['n']} 个配对日）"})
+            links.append({'index': i, 'factor':field, 'label': f"{name}与{pair['y_name']}（{pair['n']} 个配对日）"})
     cards[-1]['row_links'] = links
     if factors and not links:
         cards[-1]['statement'] = '本次没有问题所涉及的负荷指标配对记录。下表列出其他可查的同期配对。'
@@ -235,9 +254,11 @@ def risk_presentation(store,task_id,context):
                             evidence_ids=narrative['cause_analysis']['evidence_ids'])
     limits = dict.fromkeys(line for group in context.get('step_limitations', {}).values() for line in group)
     gaps.extend({'code':'scope','text':line} for line in limits)
+    answers = report_overview(r,it['pairs'],actions,factors,links)
     return {'intent':'risk_analysis','analysis_version':VERSION,'scope':{'furnace':parsed.get('furnace_number'),'tuyere':parsed.get('tuyere'),'elevation_m':parsed.get('elevation_m'),
             'time_range':bundle['time_range'],'requested_time_range':context.get('resolved_context',{}).get('time_range')},
-            'conclusion':report_overview(r,it['pairs'],question,actions),
+            'conclusion':'\n'.join(f"{item['question']} {item['text']}" for item in answers),
+            'answer_items':answers,
             'narrative':narrative,'answer_origin':'model' if narrative else 'program_facts',
             'task_id':task_id,
             'narrative_status':generated.get('status') if generated else 'not_generated',

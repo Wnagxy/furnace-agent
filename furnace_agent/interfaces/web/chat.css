@@ -159,7 +159,12 @@ body .chat-response .risk-conclusion {font-size:16px;font-weight:400;line-height
 .result-table-caption {caption-side:top;text-align:left;padding:0 4px 12px;color:#424e5d;font-family:system-ui,sans-serif;font-size:14px;line-height:1.6}
 .risk-row-links {display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 0}
 .evidence-row-selected > td {background:#e8f1ff}
-.chart-reading {min-height:1.6em;margin:0;color:#325575;font-size:13px;font-variant-numeric:tabular-nums}
+.risk-overview .risk-conclusion {margin:10px 0}
+.risk-inline-evidence {margin-left:8px;color:#245689;text-decoration:underline}
+.chart-point-tooltip {pointer-events:none}
+.chart-point-tooltip rect {fill:#fff;stroke:#a5b8cd;stroke-width:.8}
+.chart-point-tooltip text {fill:#203952}
+.chart-point-tooltip text:last-child {font-weight:600}
 .evidence-chart svg {cursor:crosshair}
 .source-heading-title {display:flex;align-items:center;gap:10px;min-width:0}
 #source-expand {font-size:19px;flex:none}
