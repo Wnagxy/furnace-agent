@@ -16,7 +16,43 @@ def _clock(value):
     return f"{t.month} 月 {t.day} 日 {t:%H:%M}"
 
 
-def build_answer_cards(r,c,it,d4):
+def requested_factors(question):
+    return [(name, field) for word, name, field in (
+        ('锌', '锌负荷', 'zinc_load'), ('碱', '碱负荷', 'alkali_load'),
+    ) if word in question]
+
+
+def report_overview(report, pairs, question, actions):
+    targets = [row for row in report['facts'] if row['primary']]
+    alarms = sum(bool(row['events'] or (row['报警日'] or 0) > 0) for row in targets)
+    assessed = sum(row['报警日'] is not None or bool(row['events']) for row in targets)
+    drops = [row['模型累计下降mm'] for row in targets if row['模型累计下降mm'] is not None]
+    if alarms:
+        thermal = f'本次在 {alarms} 组目标位置检出温度异常'
+    elif assessed:
+        thermal = f'本次已完成异常检测的 {assessed} 组目标位置未出现温度报警'
+    else:
+        thermal = '本次尚无可用的温度异常检测结果'
+    model = (f'{sum(drop > 0 for drop in drops)} 组出现模型残厚下降，需结合现场证据判断侵蚀风险'
+             if any(drop > 0 for drop in drops) else
+             '已有连续结果的目标未见新增模型残厚下降，侵蚀风险仍需核实' if drops else
+             '尚无连续模型残厚结果，侵蚀风险仍需核实')
+    missing = len(targets) - assessed
+    coverage = f'，另有 {missing} 组缺少检测结果' if assessed and missing else ''
+    lines = [f'{thermal}{coverage}。{model}。']
+    for name, field in requested_factors(question):
+        valid = [p for p in pairs if p['x'] == field and p.get('r') is not None]
+        days = max((p['n'] for p in valid), default=0)
+        basis = f'同期统计最多使用 {days} 个有效配对日' if days else '本次缺少可用的同期相关结果'
+        lines.append(f'{name}方面，{basis}，证据不足以确认其解释此次异常。')
+    if alarms:
+        lines.append('建议先核对报警时段的目标测点与上下左右相邻测点实测温度，再对照同期冷却记录和壁温映射。')
+    elif actions:
+        lines.append('建议先' + actions[0]['action'].removesuffix('。') + '。')
+    return ''.join(lines)
+
+
+def build_answer_cards(r,c,it,d4,question=''):
     """Three summary cards for the answer page; full statistics stay in the evidence drawer."""
     primary=[f for f in r['facts'] if f['primary']]
     temp=next((m for f in primary for m in f['measures'] if m['类型']=='实测温度' and finite(m['变化'])),None)
@@ -37,7 +73,7 @@ def build_answer_cards(r,c,it,d4):
     target={'id':'target','conclusion':thermal+'，'+model,
             'metrics':[{'label':'实测温度','value':_signed(temp['变化'] if temp else None,'℃')},
                        {'label':'电偶导热热流（计算）','value':_signed(flux['变化'] if flux else None,'kW/m²')},
-                       {'label':'模型残厚','value':_signed(residual['变化'] if residual else None,'mm')}],
+                       {'label':'模型残厚变化','value':_signed(residual['变化'] if residual else None,'mm')}],
             'note':note,'limit':'残厚为模型试算值，不替代实测；报警与侵蚀变化分别报告。',
             'entry':'曲线 · 异常判定与通知时刻','refs':['responses','timeline']}
     planned,observed=c.get('planned_controls',0),c.get('observed_controls',0)
@@ -52,6 +88,9 @@ def build_answer_cards(r,c,it,d4):
              'note':'','limit':'仅说明已计算模型范围；未计算区域不写成正常。',
              'entry':'温度对照 · 事件交集 · 对照模型','refs':['spatial','overlap','controls']}
     pairs=sorted((p for p in it.get('pairs',[]) if p.get('r') is not None),key=lambda p:-abs(p['r']))
+    fields={field for _, field in requested_factors(question)}
+    if fields:
+        pairs=[p for p in pairs if p['x'] in fields]
     chosen=[p for p in pairs if p['x_name']==pairs[0]['x_name']][:2] if pairs else []
     def response_name(p):
         return {'heat_flux_w_m2':'模型热流','carbon_residual_thickness_m':'模型残厚','gradient_c_per_m':'温度梯度'}.get(p['y'],'实测温度')
@@ -61,10 +100,10 @@ def build_answer_cards(r,c,it,d4):
         metrics.append({'label':'有效配对日','value':f'{days} 个'})
     valid,total=d4.get('valid_hours',0),len(d4.get('rows',[]))
     attribution={'id':'attribution',
-                 'conclusion':f"{pairs[0]['x_name']}与热响应存在同期关联，主因仍待核实" if pairs else '工况配对尚不足以给出关联判断，主因待核实',
+                 'conclusion':f"{pairs[0]['x_name']}的同期相关性可查，主因仍待核实" if pairs else '工况配对尚不足以给出关联判断，主因待核实',
                  'metrics':metrics,'note':f'D4 候选组有效 {valid}/{total} 小时。' if total else 'D4 无有效配对。',
                  'limit':'相关性为同期统计，不确认因果。'+('环流候选指数因配对不足无法计算。' if not valid else ''),
-                 'entry':'逐日配对 · M10 · 冷却与施工','refs':['association','candidates','cooling','events']}
+                 'entry':'工况相关 · 逐日配对 · 归因与台账','refs':['association','aligned','candidates','cooling','events']}
     return [target,spatial,attribution]
 
 
@@ -89,10 +128,10 @@ def risk_presentation(store,task_id,context):
             series.append({'name':tid+' '+label,'unit':unit,'points':[{'time':v['time'],'value':v[field]*scale if finite(v.get(field)) else None} for v in f['history']]})
         detail=next((t for t in item.get('thickness',{}).get('result',{}).get('targets',[]) if t.get('target_id')==tid),{})
         conditions.append({'target_id':tid,'初态来源':f['初态来源'],'试算标记':f['试算标记'],'替代分支':f['替代分支'],'模型条件':detail.get('trial_metadata',{})})
-    card('responses','温度、热流与模型残厚','实测 / 模型计算',r['response_summary'],
-         '温度是实测，热流是电偶传导计算，残厚是模型值。首末值描述轨迹；当前状态另见current结果。',measures,
+    card('responses','温度、热流与模型残厚','实测 / 模型计算','曲线显示各测点和模型指标在分析时段内的变化，具体起止数值及波动范围见下表。',
+         '温度来自实测。热流和残厚来自模型。期末状态见「对照位置的模型与报警」。',measures,
          ['target_id','指标','类型','单位','有效数','首时刻','末时刻','起值','末值','变化','最小值','最大值','峰值时刻'],
-         '指定窗口首末有效时刻与全段范围（M05a/M06）','分别说明三类响应的实际变化',series,True)
+         '指定窗口首末有效时刻与全段范围（M05a/M06）','读取「起值」「末值」「变化」可比较首尾变化，查看「最小值」「最大值」可了解全段波动。',series,True)
     c=sp['spatial_comparison']; mf=[f for f in r['facts'] if f['primary'] or f['history'] or f['报警日'] is not None or f['errors']]
     card('spatial','空间与时间对照','测量与模型对照',r['thermal_summary']+'。'+c['summary']+' '+r['model_summary'],
          '仅说明实际覆盖位置；首末同向与异常事件同期分别统计。未计算区域不写成正常。',c['rows'],
@@ -105,15 +144,29 @@ def risk_presentation(store,task_id,context):
     timeline=[{'位置':f['位置'],'标高m':f['标高m'],**e} for f in r['facts'] for e in f['events']]
     card('timeline','异常事件时段','异常算法',f'取得{len(timeline)}条异常事件。',
          '事件起始时刻与算法可用时刻分列。',timeline,['位置','标高m','start','end_exclusive','decision_at','notification_at','event_kind'],
-         'M08原始事件区间','核对哪些位置在同一时段异常')
+         'M08原始事件区间','查看「事件开始」和「事件结束」对照各位置的异常时段，再看「判定时刻」与「通知时刻」。')
     card('overlap','目标与对照事件交集','异常时序对照','按原始事件区间求交集。','仅说明检测事件重叠，不将事件自动换算为侵蚀。',
          c.get('event_overlaps',[]),['target_id','control_id','start','end_exclusive'],'M08事件起止','定位共同异常时段')
     card('daily','各位置逐日响应','实测 / 模型','逐日对齐各位置温度、热流与残厚。',
          '温度℃、热流W/m²、残厚m、梯度℃/m；不插值。',it['timelines'],['target_id','标高m','目标或对照','日期','指标','日均值'],
          '北京时间同一天','核对空间与时序关系')
-    card('association','冶炼工况与热响应','同期统计',r['association_summary'],it['limit'],it['pairs'],
-         ['target_id','x_name','y_name','n','r','interpretation','reason','points'],
-         '同炉、同一窗口按日配对（A2及Sheet1 D24）','说明工况与温度、热流、模型残厚及梯度的对应关系',primary=True)
+    question = context.get('original_question', '')
+    factors = requested_factors(question)
+    association_summary = '每行对应一对工况指标和热响应指标。先看有效配对天数，再读相关系数。'
+    if factors:
+        association_summary += '本次问题涉及' + '、'.join(name for name, _ in factors) + '，可用下方入口定位对应记录。'
+    card('association','冶炼工况与热响应','同期统计',association_summary,it['limit'],it['pairs'],
+         ['target_id','x_name','y_name','n','r','interpretation','reason'],
+         '同炉、同一窗口按日配对（A2及Sheet1 D24）','「解释指标」是工况，「响应指标」是温度、热流等结果。配对天数有限时，相关系数仅用于描述同期变化。',primary=True)
+    links = []
+    for name, field in factors:
+        matches = [(i, pair) for i, pair in enumerate(it['pairs']) if pair['x'] == field]
+        matches.sort(key=lambda item: (item[1].get('r') is None, -item[1]['n']))
+        for i, pair in matches[:3]:
+            links.append({'index': i, 'label': f"{name}与{pair['y_name']}（{pair['n']} 个配对日）"})
+    cards[-1]['row_links'] = links
+    if factors and not links:
+        cards[-1]['statement'] = '本次没有问题所涉及的负荷指标配对记录。下表列出其他可查的同期配对。'
     card('aligned','工况与响应逐日数据','测量 / 模型 / 台账','相关计算所用的逐日输入。','实际与理论产量分列。',it['aligned_daily'],
          list(dict.fromkeys(k for v in it['aligned_daily'] for k in v)),'同一天、同一目标','核对每对数据')
     candidate_rows=r['candidates'] or [{k:e.get(k) for k in ('target_id','status','reason','inference','mechanisms')} for e in r['explanations']]
@@ -139,7 +192,7 @@ def risk_presentation(store,task_id,context):
          '7.790m候选组B圈均温/A点温度，不设为其他分析的必备条件。',d4.get('rows',[]),['time','D4_trial','input_valid','invalid_roles'],
          'M07完整8点同刻比值','环流背景信息')
     card('conditions','模型初态与映射','登记 / 调用条件','按各组登记设计值及代理壁温试算。',
-         '按D9、D12、D18保留标记，已有条件性模型变化继续参与分析。',conditions,['target_id','初态来源','试算标记','替代分支','模型条件'],
+         '按D9、D12、D18保留标记。会议讨论的残厚参考分界为 300、500、800 mm，本报告未据此自动分级。',conditions,['target_id','初态来源','试算标记','替代分支','模型条件'],
          'M04/M05b实际配置','说明计算采用的初态与边界')
     card('rules','分析规则来源','用户提供表格','按D列及调用方法执行A1、A2。','CFD、安全承载模型及未启用阈值未纳入。',r['rules'],
          ['位置','规则'],'原因一数据对应_新版数据包调用说明.xlsx','追溯分析规则')
@@ -176,22 +229,19 @@ def risk_presentation(store,task_id,context):
     from .risk_narrative import saved_narrative
     generated=saved_narrative(store,task_id,bundle,context)
     narrative=generated.get('answer') if generated and generated.get('status')=='completed' else None
-    from .answer_versions import saved_program_answer
-    program_answer = saved_program_answer(store, task_id, bundle)
     if narrative:
         actions=[{'reason':a['reason'],'action':a['text'],'effect':a['effect'],'evidence_ids':a['evidence_ids']} for a in narrative['actions']]
         judgments[2].update(answer=narrative['cause_analysis']['text'],basis='',limit='',
                             evidence_ids=narrative['cause_analysis']['evidence_ids'])
-    from .answer_summary import risk_summary, meeting_observations
-    conclusion = narrative['conclusion']['text'] if narrative else risk_summary(r,context,it['actions'])
     limits = dict.fromkeys(line for group in context.get('step_limitations', {}).values() for line in group)
+    gaps.extend({'code':'scope','text':line} for line in limits)
     return {'intent':'risk_analysis','analysis_version':VERSION,'scope':{'furnace':parsed.get('furnace_number'),'tuyere':parsed.get('tuyere'),'elevation_m':parsed.get('elevation_m'),
             'time_range':bundle['time_range'],'requested_time_range':context.get('resolved_context',{}).get('time_range')},
-            'conclusion':'\n'.join(filter(None, [conclusion, meeting_observations(r,context,it['pairs']), *limits])),
+            'conclusion':report_overview(r,it['pairs'],question,actions),
             'narrative':narrative,'answer_origin':'model' if narrative else 'program_facts',
-            'task_id':task_id,'program_answer':program_answer,
+            'task_id':task_id,
             'narrative_status':generated.get('status') if generated else 'not_generated',
-            'judgments':judgments,'answer_cards':build_answer_cards(r,c,it,d4),'cards':cards,'gaps':gaps,'actions':actions,'counter_evidence':[],
+            'judgments':judgments,'answer_cards':build_answer_cards(r,c,it,d4,question),'cards':cards,'gaps':gaps,'actions':actions,'counter_evidence':[],
             'user_evidence':[{'field':k,'text':v,'status':'用户提供，尚未验证或接入算法'} for k,v in context.get('resolved_context',{}).get('review_evidence',{}).items()],
             'knowledge':[{'evidence_id':s['evidence_id'],'title':s['title'],'locator':s['locator'],
                           'source_task_id':knowledge_task,'boundary':'文献参考，未登记为本炉生效阈值。'} for s in sources]}

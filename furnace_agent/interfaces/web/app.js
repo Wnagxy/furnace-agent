@@ -402,14 +402,10 @@ function renderTask() {
   $("copy-answer").hidden = !result;
   renderFiles();
   if(["risk_analysis","circulation_erosion_risk"].includes(task.presentation?.intent)) {
-    const page=new URLSearchParams(location.search);
-    RiskView.render(task.presentation, {version:page.get('task')===task.task_id?page.get('answer'):null, modelTask:page.get('model_task')});
+    RiskView.render(task.presentation);
   }
   loadHistory().catch(error => notice(error.message, true));
-  const viewingVersion=new URLSearchParams(location.search);
-  const savedAnswerPage=viewingVersion.get('task')===task.task_id && ['program','model'].includes(viewingVersion.get('answer'));
-  if(savedAnswerPage) document.title=(viewingVersion.get('answer')==='program'?'程序回答（历史记录）':'大模型综合回答')+' · 炉知';
-  if (!savedAnswerPage && !adminView && task.state === "needs_input" && task.request_context?.clarifications?.length) showClarifications();
+  if (!adminView && task.state === "needs_input" && task.request_context?.clarifications?.length) showClarifications();
 }
 
 function stopTimers() { clearTimeout(pollTimer); clearInterval(clockTimer); }
@@ -800,6 +796,7 @@ updateRetrievalHint();
 
 
 function readableAnswer() {
+  if(task?.presentation?.intent === "risk_analysis") return task.presentation.conclusion;
   if(!task?.result?.blocks?.length) return task?.result?.answer || "";
   const lines=[];
   for(const block of task.result.blocks) {
@@ -816,8 +813,9 @@ function resultDetails(label, value) {
   return details;
 }
 
-function resultTable(columns, rows) {
+function resultTable(columns, rows, summary) {
   const wrap=element("div","result-table-wrap"),table=element("table"),head=element("tr");
+  if(summary) table.append(element("caption","result-table-caption",summary));
   for(const key of columns) head.append(element("th","",ResultView.label(key)));
   table.append(head);
   const appendRows=items=>{for(const row of items){const tr=element("tr");for(const key of columns)tr.append(element("td","",ResultView.cell(key,row[key])));table.append(tr);}};
@@ -1097,6 +1095,7 @@ function renderFiles() {
   }
 }
 let readerWidth = Number(localStorage.getItem("furnace-reader-width")) || 620;
+let readerRestoreWidth = 620;
 let sidebarWidth = Number(localStorage.getItem("furnace-sidebar-width")) || 272;
 function syncReader() {
   const collapsed = document.body.classList.contains("sidebar-collapsed");
@@ -1104,18 +1103,24 @@ function syncReader() {
   const sidebarMax = Math.max(220, Math.min(520, innerWidth - 420 - (openReader ? 320 : 0)));
   const actualSidebar = Math.min(Math.max(220, sidebarWidth), sidebarMax);
   document.documentElement.style.setProperty("--sidebar-width", actualSidebar + "px");
-  const sidebar = collapsed ? 0 : actualSidebar;
   $("sidebar-resize").hidden = collapsed;
   $("sidebar-resize").setAttribute("aria-valuenow", String(Math.round(actualSidebar)));
   $("sidebar-resize").setAttribute("aria-valuemin", "220");
   $("sidebar-resize").setAttribute("aria-valuemax", String(sidebarMax));
-  const maximum = Math.max(320, innerWidth - sidebar - 420);
+  const maximum = innerWidth;
   const width = Math.min(Math.max(320, readerWidth), maximum);
+  const full = width >= maximum;
+  document.body.classList.toggle("reader-full-width",openReader && full);
+  const expand = $("source-expand");
+  expand.setAttribute("aria-pressed",String(full));
+  expand.title = full ? "还原明细宽度" : "全屏查看明细";
+  expand.setAttribute("aria-label",expand.title);
+  expand.textContent = full ? "⇤" : "⛶";
   document.documentElement.style.setProperty("--reader-width", width + "px");
   const open = document.body.classList.contains("drawer-open");
   $("reader-resize").hidden = !open;
   $("reader-resize").setAttribute("aria-valuenow", String(Math.round(width)));
-  $("reader-resize").setAttribute("aria-valuemin", "320");
+  $("reader-resize").setAttribute("aria-valuemin", String(Math.min(320,maximum)));
   $("reader-resize").setAttribute("aria-valuemax", String(maximum));
   $("reader-toggle").setAttribute("aria-expanded", String(open));
   positionClarifications();
@@ -1126,14 +1131,25 @@ $("reader-toggle").onclick = () => {
   else $("files-toggle").click();
 };
 const resizeHandle = $("reader-resize");
+$("source-expand").onclick = () => {
+  if (readerWidth >= innerWidth) {
+    readerWidth = Math.min(readerRestoreWidth, Math.round(innerWidth * .85));
+  } else {
+    readerRestoreWidth = readerWidth;
+    readerWidth = innerWidth;
+  }
+  syncReader();
+};
 resizeHandle.addEventListener("pointerdown", event => {
   if(event.button !== 0) return;
+  if(readerWidth<innerWidth) readerRestoreWidth=readerWidth;
   resizeHandle.setPointerCapture(event.pointerId);
   document.body.classList.add("resizing-reader"); event.preventDefault();
 });
 resizeHandle.addEventListener("pointermove", event => {
   if (!resizeHandle.hasPointerCapture(event.pointerId)) return;
-  readerWidth = innerWidth - event.clientX; syncReader();
+  readerWidth = event.clientX <= 8 ? innerWidth : innerWidth - event.clientX;
+  syncReader();
 });
 function finishResize() {
   document.body.classList.remove("resizing-reader");

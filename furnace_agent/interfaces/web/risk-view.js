@@ -1,36 +1,18 @@
 /* The risk layout is selected by the backend intent; other answer renderers remain intact. */
 window.RiskView = (() => {
-  function render(value, options = {}) {
+  function render(value) {
     const host = $("chat-response"); host.replaceChildren();
-    const program = options.version === 'program';
-    const saved = value.program_answer;
-    host.append(element('h2','',program ? '程序回答（历史记录）' : value.narrative ? '大模型综合回答' : '程序分析结果'));
-    const link = (text, id, version, modelId) => {
-      const a=element('a','text-button',text);
-      const query=new URLSearchParams({task:id,answer:version});
-      if(modelId) query.set('model_task',modelId);
-      a.href='/?'+query.toString();host.append(a);
-    };
-    if(!program && saved) link('打开完整程序版页面 ↗',saved.task_id,'program',value.task_id);
-    if(program && options.modelTask) link('打开完整大模型版页面 ↗',options.modelTask,'model');
-    if(program){
-      if(!saved || saved.task_id!==value.task_id){host.append(element('p','','此任务没有保存的程序回答，未用当前程序重算冒充历史版本。'));return;}
-      value={...value,narrative:null,conclusion:saved.summary,judgments:[],
-        actions:saved.next_actions.map(action=>({reason:'历史程序建议',action})),
-        counter_evidence:saved.limitations};
-      host.append(element('p','evidence-boundary','以下回答原文与建议来自保存记录；下方完整数据与证据按该历史任务展示。不同版本可能包含不同的对照范围和补充分析。'));
-      host.append(element('small','',`来源任务：${saved.task_id} · 结果：${saved.dataset_id}`));
-    }
     const scope=value.scope, place=[scope.furnace?`${scope.furnace}号高炉`:null,scope.tuyere?`${scope.tuyere}#风口`:null,scope.elevation_m?`标高${Number(scope.elevation_m).toFixed(3)} m`:null].filter(Boolean).join(" · ");
     host.append(element("div","risk-scope",place));
     if(scope.time_range) host.append(element("p","risk-period",`北京时间：${ResultView.stamp(scope.time_range.start)} 至 ${ResultView.stamp(scope.time_range.end)}（结束时刻不含）`));
     if(scope.requested_time_range && JSON.stringify(scope.requested_time_range)!==JSON.stringify(scope.time_range)) host.append(element("p","risk-period",`原查询范围：${ResultView.stamp(scope.requested_time_range.start)} 至 ${ResultView.stamp(scope.requested_time_range.end)}；上方为实际算法窗口。`));
-    value.conclusion.split('\n').filter(Boolean).forEach((line,index)=>host.append(element("p","risk-conclusion",(index===0&&!program?(value.answer_origin==='model'?'判断：':'计算摘要：'):'')+line)));
+    host.append(element("p","risk-conclusion",value.conclusion));
     const refs=(parent,ids)=>{for(const id of ids||[]){const c=value.cards.find(c=>c.id===id);if(c){const b=element('button','text-button',c.title+' ↗');b.onclick=()=>openEvidence(id);parent.append(b);}}};
     if(value.narrative){
-      const head=element('div','risk-head-refs');refs(head,value.narrative.conclusion.evidence_ids);host.append(head);
-    }else if(!program){
-      host.append(element('p','evidence-boundary','大模型综合回答尚未生成；以下保留已有计算与来源。'));
+      const cause=value.narrative.cause_analysis;
+      const interpretation=element('details','risk-reports');
+      interpretation.append(element('summary','','展开模型综合解读'),element('p','',cause.text));
+      refs(interpretation,cause.evidence_ids);host.append(interpretation);
     }
     if(value.answer_cards?.length){
       const wrap=element('section','risk-answer-cards');
@@ -93,7 +75,7 @@ window.RiskView = (() => {
     }
     host.append(element("h3","","待核实与下一步"));
     const rows=value.actions.map(a=>({'为什么做':a.reason,'下一步':a.action,'对判断的影响':a.effect||'补充核验后重新评估对应证据。'}));
-    host.append(resultTable(['为什么做','下一步','对判断的影响'],rows).wrap);
+    host.append(resultTable(['为什么做','下一步','对判断的影响'],rows,'按每项发现查看建议的核查动作和它能补足的证据。').wrap);
     const secondary=element('div','risk-secondary');
     const entry=(text,fn)=>{const b=element('button','text-button',text);b.onclick=fn;secondary.append(b);};
     entry('模型参数与完整计算条件 ↗',()=>openEvidence('conditions'));
@@ -108,7 +90,7 @@ window.RiskView = (() => {
   function chart(series) {
     const block=element("section","evidence-chart"), ns="http://www.w3.org/2000/svg";
     block.append(element("h3","",series.name+"（"+series.unit+"）"));
-    const points=series.points.map(p=>({...p,t:Date.parse(p.time)})).filter(p=>Number.isFinite(p.t)).sort((a,b)=>a.t-b.t);
+    const points=series.points.map(p=>({...p,t:ResultView.timestamp(p.time)})).filter(p=>Number.isFinite(p.t)).sort((a,b)=>a.t-b.t);
     const good=points.filter(p=>typeof p.value==='number'&&Number.isFinite(p.value));
     if(!good.length){block.append(element("p","","没有有效数值，未将缺失值画为0。"));return block;}
     const low=Math.min(...good.map(p=>p.value)),high=Math.max(...good.map(p=>p.value)),span=high-low||Math.max(1,Math.abs(low)*.02),min=low-span*.1,max=high+span*.1;
@@ -138,11 +120,77 @@ window.RiskView = (() => {
     flush();
     if(path){const line=document.createElementNS(ns,'path');line.setAttribute('d',path);line.setAttribute('fill','none');line.setAttribute('stroke','#3877b9');line.setAttribute('stroke-width','1.8');line.setAttribute('stroke-linecap','round');svg.append(line);}
     if(good.length===1){const dot=document.createElementNS(ns,'circle');dot.setAttribute('cx',x(good[0].t));dot.setAttribute('cy',y(good[0].value));dot.setAttribute('r','3');svg.append(dot);}
-    label(ResultView.stamp(points[0].time),65,202);label(ResultView.stamp(points[points.length-1].time),440,202);block.append(svg);return block;
+    label(ResultView.stamp(points[0].time),65,202);
+    if(end>start) label(ResultView.stamp(points[points.length-1].time),440,202);
+    const cursor=document.createElementNS(ns,'line'), dot=document.createElementNS(ns,'circle');
+    cursor.setAttribute('stroke','#8196ab');cursor.setAttribute('stroke-dasharray','4 3');
+    dot.setAttribute('r','4');dot.setAttribute('fill','#2461a1');
+    svg.append(cursor,dot);
+    const readout=element('p','chart-reading','悬停或使用方向键查看北京时间与数值');
+    let index=0;
+    function select(i) {
+      index=Math.max(0,Math.min(points.length-1,i));
+      const point=points[index], px=x(point.t);
+      for(const [key,value] of Object.entries({x1:px,x2:px,y1:25,y2:170})) cursor.setAttribute(key,value);
+      cursor.style.display='';
+      const available=Number.isFinite(point.value);
+      dot.style.display=available?'':'none';
+      if(available){dot.setAttribute('cx',px);dot.setAttribute('cy',y(point.value));}
+      readout.textContent=ResultView.stamp(point.time)+' · '+(available?ResultView.number(point.value)+' '+series.unit:'该时刻缺测');
+    }
+    function clear() {
+      cursor.style.display=dot.style.display='none';
+      readout.textContent='悬停或使用方向键查看北京时间与数值';
+    }
+    clear();
+    svg.setAttribute('tabindex','0');
+    svg.addEventListener('pointermove',event=>{
+      const m=svg.getScreenCTM();
+      if(!m)return;
+      const px=new DOMPoint(event.clientX,event.clientY).matrixTransform(m.inverse()).x;
+      const time=start+(px-65)/550*(end-start);
+      const next=points.findIndex(p=>p.t>=time);
+      select(next<0?points.length-1:next>0&&time-points[next-1].t<points[next].t-time?next-1:next);
+    });
+    svg.addEventListener('pointerleave',clear);
+    svg.addEventListener('focus',()=>select(index));
+    svg.addEventListener('blur',clear);
+    svg.addEventListener('keydown',event=>{
+      if(!['ArrowLeft','ArrowRight'].includes(event.key))return;
+      event.preventDefault();select(index+(event.key==='ArrowLeft'?-1:1));
+    });
+    block.append(svg,readout);return block;
   }
   function renderCardBody(card, host) {
     for(const series of card.series)host.append(chart(series));
-    if(card.rows.length){const table=resultTable(card.columns,card.rows.slice(0,200));host.append(table.wrap);let offset=200;if(offset<card.rows.length){const more=element('button','text-button','加载更多数据');more.onclick=()=>{table.appendRows(card.rows.slice(offset,offset+200));offset+=200;more.hidden=offset>=card.rows.length;};host.append(more);}host.append(element('p','source-meta',`完整结果共${card.rows.length}条，图表使用完整序列。`));}
+    if(card.rows.length){
+      let offset=Math.min(200,card.rows.length);
+      const table=resultTable(card.columns,card.rows.slice(0,offset),card.supports);
+      const more=element('button','text-button','加载更多数据');
+      const loadThrough=end=>{
+        const limit=Math.min(end,card.rows.length);
+        if(limit>offset){table.appendRows(card.rows.slice(offset,limit));offset=limit;}
+        more.hidden=offset>=card.rows.length;
+      };
+      more.onclick=()=>loadThrough(offset+200);
+      more.hidden=offset>=card.rows.length;
+      if(card.row_links?.length){
+        const links=element('div','risk-row-links');
+        for(const link of card.row_links){
+          const button=element('button','text-button',link.label+' ↓');
+          button.onclick=()=>{
+            loadThrough(link.index+1);
+            const row=table.wrap.querySelector('table').rows[link.index+1];
+            table.wrap.querySelector('.evidence-row-selected')?.classList.remove('evidence-row-selected');
+            row.classList.add('evidence-row-selected');
+            row.scrollIntoView({block:'center',inline:'nearest'});
+          };
+          links.append(button);
+        }
+        host.append(links);
+      }
+      host.append(table.wrap,more,element('p','source-meta',`共 ${card.rows.length} 条记录。`));
+    }
     if(card.source_refs.length)host.append(element('p','source-meta','结果引用：'+card.source_refs.filter(Boolean).join('、')));
   }
   async function openEvidence(id, evidenceId=null) {
@@ -158,7 +206,7 @@ window.RiskView = (() => {
         card.rows=selected;card.title=selected[0].title;card.statement='';
       }
       $('source-title').textContent=card.title;$('source-meta').textContent=card.source_type+' · '+card.boundary;
-      const host=$('source-content');if(card.statement)host.append(element('p','',card.statement));
+      const host=$('source-content');if(card.statement)host.append(element('p','evidence-intro',card.statement));
       if(id==='knowledge'){
         for(const row of card.rows){
           const section=element('section','risk-evidence');section.dataset.evidenceId=row.evidence_id;
@@ -183,8 +231,9 @@ window.RiskView = (() => {
         if(request!==sourceRequest||!$('source-dialog').open)return;
         collected.push(card);
         const section=element('section','risk-evidence');
-        section.append(element('h3','',card.title),element('p','evidence-boundary','限制：'+card.boundary));
-        if(card.statement)section.append(element('p','',card.statement));
+        section.append(element('h3','',card.title));
+        if(card.statement)section.append(element('p','evidence-intro',card.statement));
+        section.append(element('p','evidence-boundary',card.boundary));
         const host=$('source-content');host.append(section);
         renderCardBody(card,host);
       }

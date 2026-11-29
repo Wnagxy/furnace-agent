@@ -13,15 +13,20 @@
     substitution_reason:"替代原因", diagnostic_flags:"诊断标记"};
   const statuses = {ok:"有效",completed:"执行完成",available:"可用",calculated:"已计算",success:"成功",
     unavailable:"不可用",unsupported:"不支持",no_model_decline:"未发现模型残厚下降",insufficient_data:"数据不足"};
+  function timestamp(value) {
+    if (!value) return NaN;
+    const text = String(value), zoned = /(?:Z|[+-]\d{2}:\d{2})$/.test(text) ? text : text + (text.length===10 ? "T00:00:00+08:00" : "+08:00");
+    return Date.parse(zoned);
+  }
   function stamp(value) {
     if (!value) return "未提供";
-    const text = String(value), zoned = /(?:Z|[+-]\d{2}:\d{2})$/.test(text) ? text : text + (text.length===10 ? "T00:00:00+08:00" : "+08:00");
-    const d = new Date(zoned);
-    return Number.isNaN(d.valueOf()) ? text : new Intl.DateTimeFormat("zh-CN", {timeZone:"Asia/Shanghai", year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(d);
+    const time = timestamp(value);
+    return Number.isNaN(time) ? String(value) : new Intl.DateTimeFormat("zh-CN", {timeZone:"Asia/Shanghai", year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(time);
   }
   function cell(key,value) {
     if (value === null || value === undefined) return "缺测";
-    if (["time","date","available_at"].includes(key)) return stamp(value);
+    if (["time","date","available_at","start","end_exclusive","decision_at","notification_at"].includes(key)) return stamp(value);
+    if (key === "event_kind" && value === "temperature_anomaly") return "温度异常";
     if (typeof value === "boolean") return value ? "是" : "否";
     if (finite(value)) return number(value);
     if (key === "status") return statuses[value] || String(value);
@@ -90,7 +95,8 @@
     return view;
   }
   const analysisLabels={first_residual_mm:"期初模型残厚（mm）",last_residual_mm:"期末模型残厚（mm）",net_drop_mm:"首尾净下降（mm）",period_drop_mm:"期间累计下降（mm）",elevation_m:"标高（m）",valid_hours:"有效残厚小时",model_drop_mm:"模型下降（mm）",alarm_days:"报警天数",x_name:"解释指标",y_name:"响应指标",n:"有效配对天数",r:"Pearson r",reason:"不可计算原因"};
-  const api={describe,cell,label:key=>analysisLabels[key]||labels[key]||key,number,stamp};
+  const timelineLabels={start:"事件开始",end_exclusive:"事件结束（不含）",decision_at:"判定时刻",notification_at:"通知时刻",event_kind:"事件类型"};
+  const api={describe,cell,label:key=>analysisLabels[key]||labels[key]||timelineLabels[key]||key,number,stamp,timestamp};
   if(typeof module!=="undefined" && module.exports) module.exports=api;
   else root.ResultView=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

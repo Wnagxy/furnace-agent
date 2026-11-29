@@ -152,3 +152,15 @@ body.logged-out .sidebar,body.logged-out .workspace{visibility:hidden}
 #admin-dialog .dialog-message{font-size:12px;color:#425b4d;overflow-wrap:anywhere}
 .admin-view-banner{display:flex;flex-direction:column;gap:4px;background:#f3ede0;border:1px solid #e2d7bf;border-radius:9px;padding:10px 12px;margin:10px 0 0;font-size:11px;color:#7a6a45;line-height:1.7}
 .admin-view-banner .text-button{padding:0;font-size:11px;text-align:left}
+
+/* Risk report reading and evidence navigation. */
+body .chat-response .risk-conclusion {font-size:16px;font-weight:400;line-height:1.85}
+.source-content .evidence-intro {font-family:system-ui,sans-serif;font-size:17px;font-weight:400;line-height:1.65;color:#272e38;margin:12px 0}
+.result-table-caption {caption-side:top;text-align:left;padding:0 4px 12px;color:#424e5d;font-family:system-ui,sans-serif;font-size:14px;line-height:1.6}
+.risk-row-links {display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 0}
+.evidence-row-selected > td {background:#e8f1ff}
+.chart-reading {min-height:1.6em;margin:0;color:#325575;font-size:13px;font-variant-numeric:tabular-nums}
+.evidence-chart svg {cursor:crosshair}
+.source-heading-title {display:flex;align-items:center;gap:10px;min-width:0}
+#source-expand {font-size:19px;flex:none}
+body.reader-full-width.drawer-open .workspace {margin-right:0}

@@ -7,15 +7,15 @@
   <title>炉知 · 高炉知识工作台</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%23264f45'/%3E%3Cpath d='M14 10h12v7l4 12H10l4-12z' fill='none' stroke='%23f4eddb' stroke-width='2'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/assets/style.css?v=20261115-intents1">
-  <link rel="stylesheet" href="/assets/chat.css?v=20261126-accounts3">
+  <link rel="stylesheet" href="/assets/chat.css?v=20261129-risk-reader">
   <link rel="stylesheet" href="/assets/vendor/katex/katex.min.css">
   <script src="/assets/vendor/marked/marked.umd.js" defer></script>
   <script src="/assets/vendor/dompurify/purify.min.js" defer></script>
   <script src="/assets/vendor/katex/katex.min.js" defer></script>
   <script src="/assets/source-reader.js" defer></script>
-  <script src="/assets/result-view.js?v=20261115-intents1" defer></script>
-  <script src="/assets/risk-view.js?v=20261126-accounts" defer></script>
-  <script src="/assets/app.js?v=20261126-accounts3" defer></script>
+  <script src="/assets/result-view.js?v=20261129-risk-reader" defer></script>
+  <script src="/assets/risk-view.js?v=20261129-risk-reader" defer></script>
+  <script src="/assets/app.js?v=20261129-risk-reader" defer></script>
 </head>
 <body>
   <svg class="svg-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -115,7 +115,7 @@
     <p id="admin-edit-message" class="dialog-message" role="alert"></p>
     <div class="dialog-footer"><button id="admin-edit-toggle" class="text-button" type="button"></button><button id="admin-edit-reset" class="text-button" type="button">重置密码</button><button class="primary-button" type="submit">保存</button></div></form>
   </dialog>
-  <dialog id="source-dialog" class="source-dialog" aria-labelledby="source-title"><div class="dialog-heading"><div><h2 id="source-title">原文证据</h2></div><button class="icon-button" type="button" data-close="source-dialog" aria-label="关闭原文"><svg><use href="#i-close"/></svg></button></div><div id="source-meta" class="source-meta"></div><div id="source-content" class="source-content" tabindex="0"></div><div class="source-footer"><span></span><button id="copy-source" class="text-button" type="button">复制原文</button></div></dialog>
+  <dialog id="source-dialog" class="source-dialog" aria-labelledby="source-title"><div class="dialog-heading"><div class="source-heading-title"><button id="source-expand" class="icon-button" type="button" aria-label="全屏查看明细" aria-pressed="false">⛶</button><h2 id="source-title">原文证据</h2></div><button class="icon-button" type="button" data-close="source-dialog" aria-label="关闭原文"><svg><use href="#i-close"/></svg></button></div><div id="source-meta" class="source-meta"></div><div id="source-content" class="source-content" tabindex="0"></div><div class="source-footer"><span></span><button id="copy-source" class="text-button" type="button">复制原文</button></div></dialog>
   <dialog id="clarification-dialog" aria-labelledby="clarification-title">
     <form id="clarification-form"><div class="dialog-heading"><h2 id="clarification-title"><svg aria-hidden="true"><use href="#i-chat"/></svg>问题</h2><button class="icon-button" type="button" data-close="clarification-dialog" aria-label="关闭问题"><svg><use href="#i-close"/></svg></button></div>
     <div id="clarification-fields"></div>
