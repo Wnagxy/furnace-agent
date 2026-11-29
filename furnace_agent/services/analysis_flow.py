@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 import pandas as pd
 from ..models import new_id, utcnow
-from ..integrations.runtime_source import RemotePending
+from ..integrations.runtime_source import RemotePending, RemoteUnavailable, ROLE_NAMES
 from ..integrations.delivery.reason1_access import DataAccess
 from ..integrations.runtime_metrics import local_metric, frame_result
 
@@ -108,6 +108,7 @@ async def prepare(tools, task_id, scope_ref):
         for t in resolved['targets']]
     bundle['data_sha256']=tools.runtime.data_sha256
     started=tools.store.get(task_id)['payload'].get('started_at',utcnow().isoformat())
+    offline = tools.store.unavailable_roles(task_id)
     from datetime import datetime
     for item in bundle['targets']:
         target=item['target']
@@ -127,6 +128,12 @@ async def prepare(tools, task_id, scope_ref):
                 item['errors'].append('残厚试算尚未同意，已先执行温度分析。');continue
             if target.get('capabilities',{}).get(role) not in ('available','available_trial','requires_thickness_history'): item['errors'].append(role+': 目标不支持');continue
             key=role+':'+target['target_id']
+            existing = tools.store.runtime_job(task_id,key)
+            if role in offline and not (existing and existing.get('accepted')):
+                reason = f"{role}: {ROLE_NAMES[role]}服务暂不可用，已保留独立结果。"
+                if reason not in item['errors']:
+                    item['errors'].append(reason)
+                continue
             try:
                 upstream={r:item[r]['job']['result_path'] for r in ('thickness','anomaly')} if role=='attribution' else None
                 remaining=tools.settings.task_timeout-(utcnow()-datetime.fromisoformat(started)).total_seconds()
@@ -137,6 +144,11 @@ async def prepare(tools, task_id, scope_ref):
                 if not any(t.get('target_id')==target['target_id'] for t in returned):
                     del item[role]
                     raise ValueError('服务结果不含请求目标，未用于分析')
+            except RemoteUnavailable as error:
+                offline.add(role)
+                reason = f"{role}: {error}"
+                if reason not in item['errors']:
+                    item['errors'].append(reason)
             except RemotePending:
                 item['errors']=[e for e in item['errors'] if not e.startswith(role+':')]
                 checkpoint_inputs(tools,task_id,bundle)
@@ -148,7 +160,7 @@ async def prepare(tools, task_id, scope_ref):
     except RemotePending:
         checkpoint_inputs(tools,task_id,bundle)
         raise
-    except (ValueError, KeyError, OSError) as e:
+    except (ValueError, KeyError, AttributeError, OSError) as e:
         bundle['errors'].append('空间/历史对照读取未完成：'+str(e))
     return checkpoint_inputs(tools,task_id,bundle)
 

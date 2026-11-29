@@ -125,6 +125,9 @@ function updateProgress(value) {
   const terminal = TERMINAL.has(value.state);
   const stage = value.state === "completed" ? "finished" : (value.stage || "accepted");
   $("progress-title").textContent = terminal ? STATE_LABELS[value.state] : (STAGE_LABELS[stage] || "正在处理任务");
+  if (value.state === "waiting_remote" && value.remote_wait_reason) {
+    $("progress-title").textContent = value.remote_wait_reason;
+  }
   if (!terminal && stage === "inner" && value.inner_attempt > 1) {
     $("progress-title").textContent = (value.inner_phase === "semantic_revision" ? "Hermes 正在按外层意见定点修改" : "Hermes 正在补读或修正引用") + "（第 " + value.inner_attempt + " 次执行）";
   }
@@ -394,7 +397,8 @@ function renderTask() {
   markdown($("chat-response"), summary);
   $("chat-response").hidden = false;
   $("open-result").hidden = !result || task.brief?.intent === "general_chat";
-  $("resume-clarification").hidden = task.state !== "needs_input" || Boolean(adminView);
+  $("resume-clarification").hidden = (task.state !== "needs_input" && !task.retry_remote) || Boolean(adminView);
+  $("resume-clarification").textContent = task.retry_remote ? "重试未完成的计算" : "补充信息";
   $("copy-answer").hidden = !result;
   renderFiles();
   if(["risk_analysis","circulation_erosion_risk"].includes(task.presentation?.intent)) {
@@ -960,7 +964,7 @@ for (const id of ["source-dialog", "result-dialog"]) $(id).addEventListener("clo
 });
 document.addEventListener("keydown", e => {if(e.key === "Escape") {closeResourceMenus(); closeDrawers(); $("clarification-dialog").close();}});
 $("open-result").onclick = () => openDrawer("result-dialog");
-$("resume-clarification").onclick = showClarifications;
+$("resume-clarification").onclick = () => task?.retry_remote ? controlTask("resume") : showClarifications();
 function clearChatLink() { if (location.search) history.replaceState(null, "", location.pathname); }
 function resetChat() {
   viewEpoch++; stopTimers(); closeDrawers(); $("clarification-dialog").close();

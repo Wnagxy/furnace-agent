@@ -134,7 +134,7 @@ async def prepare_comparisons(tools, task_id, context, bundle, started):
     previous = {i['target']['target_id']:i for i in bundle.get('comparison_items', [])}
     bundle['comparison_items'] = [previous.get(c['target']['target_id']) or
         {'target':c['target'],'errors':[],'relation':c['relation']} for c in extra['controls']]
-    offline_roles = set()
+    offline_roles = tools.store.unavailable_roles(task_id)
     slots = {'anomaly': asyncio.Semaphore(4), 'thickness': asyncio.Semaphore(1)}
 
     async def calculate_control(item):
@@ -150,10 +150,11 @@ async def prepare_comparisons(tools, task_id, context, bundle, started):
                 continue
             if target.get('capabilities', {}).get(role) not in ('available', 'available_trial'):
                 continue
-            if role in offline_roles:
+            key = 'control:'+role+':'+tid
+            existing = tools.store.runtime_job(task_id,key)
+            if role in offline_roles and not (existing and existing.get('accepted')):
                 item['errors'].append(role+': 对照服务连接不可用，未重复请求；温度对照保留')
                 continue
-            key = 'control:'+role+':'+tid
             try:
                 async with slots[role]:
                     remaining = tools.settings.task_timeout-(utcnow()-datetime.fromisoformat(started)).total_seconds()
@@ -163,7 +164,7 @@ async def prepare_comparisons(tools, task_id, context, bundle, started):
                         continue
                     item[role] = await asyncio.wait_for(tools.runtime_services.execute(
                         role, child, lambda value,k=key: tools.store.save_runtime_job(task_id,k,value),
-                        existing=tools.store.runtime_job(task_id,key), algorithm_key=key), remaining-30)
+                        existing=existing, algorithm_key=key), remaining-30)
                 if not any(t.get('target_id') == tid for t in item[role].get('result', {}).get('targets', [])):
                     del item[role]
                     raise ValueError('对照服务结果不含请求目标')

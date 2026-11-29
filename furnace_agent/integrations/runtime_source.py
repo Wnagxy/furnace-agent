@@ -20,6 +20,13 @@ class RemotePending(Exception):
     pass
 
 
+class RemoteUnavailable(ValueError):
+    """This step has exhausted its local retry budget."""
+
+
+ROLE_NAMES = {'thickness': '残厚', 'anomaly': '温度异常检测', 'attribution': '归因'}
+
+
 def bounded_preview(value):
     """工具返回的预览必须有限长：列表取前200行且序列化不超2万字符（宽行列表
     按字符预算缩减行数）；过长的非列表产物（如整体后端结果，可达百万字符）
@@ -136,23 +143,40 @@ class RuntimeServices:
         return payload
 
     async def execute(self, role, context, save_job, upstream=None, existing=None, algorithm_key=None):
+        record = dict(existing or {})
+        label = ROLE_NAMES[role]
+        if record.get('status') == 'unavailable':
+            raise RemoteUnavailable(record['reason'])
+        first = record.get('wait_started') or datetime.now(TZ).timestamp()
+
+        def save(value):
+            record.update(value, wait_started=first)
+            save_job(record.copy())
+
         try:
-            return await self._execute(role, context, save_job, upstream, existing, algorithm_key)
-        except httpx.TransportError as exc:
-            if self.durable:
-                raise RemotePending('连接暂不可用，保留作业编号后重查：'+type(exc).__name__) from exc
-            raise
-        except httpx.HTTPStatusError as exc:
-            if self.durable and exc.response.status_code >= 500:
-                raise RemotePending('算法服务暂不可用，稍后重查') from exc
-            raise
+            return await self._execute(role, context, save, upstream, existing, algorithm_key)
+        except RemotePending:
+            if datetime.now(TZ).timestamp() - first < 6 * 3600:
+                raise RemotePending(f"{label}作业已提交，按原编号等待结果。") from None
+            reason = f"{label}作业在六小时内未完成，保留作业编号供重试。"
+        except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+            if not self.durable or isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code < 500:
+                raise
+            attempts = record.get('connection_errors', 0) + 1
+            state = '已取得作业编号' if record.get('accepted') else '尚未取得作业编号'
+            reason = f"{label}服务暂不可用（{state}）。"
+            if attempts < 3 and datetime.now(TZ).timestamp() - first < 6 * 3600:
+                save({'connection_errors': attempts})
+                raise RemotePending(f"{reason}连接失败 {attempts}/3 次，稍后重查。") from exc
+        save({'status': 'unavailable', 'reason': reason, 'role': role})
+        raise RemoteUnavailable(reason)
 
     async def _execute(self, role, context, save_job, upstream=None, existing=None, algorithm_key=None):
         # A completed job with downloaded artifacts is final for this task: the request
         # context cannot change after confirmation, so no remote re-validation is needed.
         if existing and existing.get("status") == "completed" and "artifact_data" in existing:
             return bounded_record(existing)
-        if self.reuse_lookup:
+        if self.reuse_lookup and not (existing and existing.get('accepted')):
             # Test option: reuse a completed job with identical algorithm/target/window
             # from another task; no remote submission or config fetch needed.
             requested = context["resolved_context"]
@@ -166,7 +190,8 @@ class RuntimeServices:
                 if self.reuse_note:
                     self.reuse_note(context["task_id"], algorithm_key or role, source_task)
                 return bounded_record(record)
-        payload = await self.prepare(role, context, upstream)
+        payload = (existing['request'] if existing and existing.get('accepted') and existing.get('request')
+                   else await self.prepare(role, context, upstream))
         if existing and existing.get("request") == payload and existing.get("status") == "completed" and "artifact_data" in existing:
             return bounded_record(existing)
         # A completed job whose artifacts have not been downloaded must also

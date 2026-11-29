@@ -457,7 +457,9 @@ class Manager:
                 payload['result']={**payload['result'],'blocks':[*blocks,{
                     'type':'analysis_result','step_id':'search_analysis_knowledge','skill':'knowledge',
                     'source_task_id':source_task,'data':knowledge}]}
-        return {"schema_version": "1.0", "task_id": task_id, "session_id": task["session_id"],
+        retryable = (task['state'] == 'partial' and bool(self.store.unavailable_roles(task_id))
+                     and not (self.store.read_request_context(task_id) or {}).get('clarifications'))
+        return {"schema_version": "1.0", "task_id": task_id, "session_id": task["session_id"], "retry_remote":retryable,
                 "presentation": presentation, "state": task["state"], "created_at": task["created"], "updated_at": task["updated"],
                 **payload, "evidence": evidence, "request_context": self.store.read_request_context(task_id, principal.user_id),
                 "execution_summary": {"tool_calls": task["calls"]+payload.get('previous_tool_calls',0), "tool_context_chars": payload.get("tool_context_chars", 0),

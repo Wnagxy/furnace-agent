@@ -130,6 +130,11 @@ class Store:
             return c.execute("""SELECT 1 FROM runtime_jobs WHERE task_id=?
                 AND json_extract(body,'$.status') IN ('submitted','queued','running') LIMIT 1""",(task_id,)).fetchone() is not None
 
+    def unavailable_roles(self, task_id):
+        with self.connect() as c:
+            return {r[0] for r in c.execute("""SELECT DISTINCT json_extract(body,'$.role')
+                FROM runtime_jobs WHERE task_id=? AND json_extract(body,'$.status')='unavailable'""", (task_id,))}
+
     @contextmanager
     def connect(self):
         conn = sqlite3.connect(self.path, timeout=10)
@@ -281,6 +286,9 @@ class Store:
             context=c.execute('SELECT body FROM request_contexts WHERE task_id=?',(task_id,)).fetchone()
             if not context or json.loads(context['body']).get('clarifications'):
                 raise ValueError('请先完成范围与试算确认')
+            c.execute("""UPDATE runtime_jobs SET body=json_remove(json_set(body,'$.status','retry'),
+                '$.wait_started','$.connection_errors','$.reason') WHERE task_id=?
+                AND json_extract(body,'$.status')='unavailable'""", (task_id,))
             payload=json.loads(row['payload'])
             payload.setdefault('resume_audit',[]).append({'at':utcnow().isoformat(),
                 'previous_state':row['state'],'previous_result':payload.get('result')})
