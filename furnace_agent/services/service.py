@@ -482,6 +482,20 @@ class Manager:
         else:
             self.store.update(task_id, "failed", error=error)
 
+    def conversation_turns(self, task):
+        from .presentation import public_presentation
+        turns = self.store.previous_turns(task)
+        for turn in turns:
+            answer = turn.get('answer') or ''
+            if answer.startswith('有没有异常？') or not answer:
+                continue
+            context = self.store.read_request_context(turn['task_id'], task['owner']) or {}
+            if context.get('resolved_context', {}).get('risk_assessment'):
+                view = public_presentation(self.store, turn['task_id'], context)
+                if view:
+                    turn['answer'] = view['conclusion']
+        return turns
+
     def public(self, task_id, principal):
         task = self.store.get(task_id, principal.user_id)
         payload = dict(task["payload"])
@@ -498,7 +512,12 @@ class Manager:
             from .knowledge_presentation import report_knowledge
             bundle=(self.store.datasets(task_id,'analysis_inputs') or [{}])[-1]
             knowledge,source_task=report_knowledge(self.store,task_id,bundle)
-            blocks=payload['result'].get('blocks',[])
+            blocks = [
+                {**block, 'data': {**block['data'], 'summary': presentation['conclusion']}}
+                if block.get('data', {}).get('kind') == 'risk_assessment' else block
+                for block in payload['result'].get('blocks', [])
+            ]
+            payload['result'] = {**payload['result'], 'answer': presentation['conclusion'], 'blocks': blocks}
             if knowledge and not any(b.get('data',{}).get('kind')=='knowledge_support' for b in blocks):
                 # Reconstructed view only; terminal task history remains unchanged.
                 payload['result']={**payload['result'],'blocks':[*blocks,{

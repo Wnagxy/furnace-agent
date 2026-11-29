@@ -44,14 +44,12 @@ def synthesize_risk(store, task_id, context):
     sources=knowledge_rows(knowledge)
     from .risk_narrative import saved_narrative
     generated=saved_narrative(store,task_id,bundle,context)
-    if generated and generated.get('status')=='completed':
-        report['summary']=generated['summary']
-    else:
-        from .answer_summary import risk_summary
-        report['summary']=risk_summary(report, context, history['interpretation']['actions'])
-    from .answer_summary import meeting_observations
-    report['summary'] += '\n' + meeting_observations(report, context, history['interpretation']['pairs'])
-    if knowledge: report['summary']+='\nK：'+knowledge.get('summary','')
+    from .workbook_presentation import factor_links, overview_text, report_overview, requested_factors
+    interpretation = history['interpretation']
+    pairs = interpretation['pairs']
+    factors = requested_factors(context.get('original_question', ''))
+    answers = report_overview(report, pairs, interpretation['actions'], factors, factor_links(pairs, factors))
+    report['summary'] = overview_text(answers)
     return {'kind':'risk_assessment','analysis_version':report['version'],'summary':report['summary'],
             'rows':[{k:v for k,v in f.items() if k not in ('history','daily')} for f in report['facts']],
             'next_actions':([a['text'] for a in generated['answer']['actions']] if generated and generated.get('status')=='completed'

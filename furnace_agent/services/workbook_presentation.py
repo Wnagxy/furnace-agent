@@ -22,6 +22,16 @@ def requested_factors(question):
     ) if word in question]
 
 
+def factor_links(pairs, factors):
+    links = []
+    for name, field in factors:
+        matches = [(i, pair) for i, pair in enumerate(pairs) if pair['x'] == field]
+        matches.sort(key=lambda item: (item[1].get('r') is None, -item[1]['n']))
+        for i, pair in matches[:3]:
+            links.append({'index': i, 'factor':field, 'label': f"{name}与{pair['y_name']}（{pair['n']} 个配对日）"})
+    return links
+
+
 def report_overview(report, pairs, actions, factors, row_links):
     targets = [row for row in report['facts'] if row['primary']]
     alarmed = [row for row in targets if row['events'] or (row['报警日'] or 0) > 0]
@@ -29,7 +39,7 @@ def report_overview(report, pairs, actions, factors, row_links):
     assessed = sum(row['报警日'] is not None or bool(row['events']) for row in targets)
     drops = [row['模型累计下降mm'] for row in targets if row['模型累计下降mm'] is not None]
     if alarms:
-        thermal = f'本次在 {alarms} 组目标位置检出温度异常'
+        thermal = '有温度异常，异常检测已报警' if len(targets) == 1 else f'有 {alarms} 组目标位置出现温度报警'
     elif assessed:
         thermal = f'本次已完成异常检测的 {assessed} 组目标位置未出现温度报警'
     else:
@@ -48,9 +58,8 @@ def report_overview(report, pairs, actions, factors, row_links):
                          for m in readings[:2 if alarms == 1 else 1])
     thermal_answer = f'{thermal}{coverage}。'
     if evidence:
-        thermal_answer += ('例如，' if alarms > 1 else '分析时段首尾实测温度为：') + evidence + '。'
-    items = [{'question':'有没有温度异常？','text':thermal_answer},
-             {'question':'侵蚀风险怎么判断？','text':model+'。'}]
+        thermal_answer += ('例如，' if alarms > 1 else '同期，') + evidence + '。'
+    items = [{'question':'有没有异常？','text':thermal_answer + model + '。'}]
     for name, field in factors:
         link = next((link for link in row_links if link['factor'] == field), None)
         pair = pairs[link['index']] if link else None
@@ -69,6 +78,10 @@ def report_overview(report, pairs, actions, factors, row_links):
     elif actions:
         items.append({'question':'下一步先核查什么？','text':actions[0]['action']})
     return items
+
+
+def overview_text(items):
+    return '\n\n'.join(f"{item['question']} {item['text']}" for item in items)
 
 
 def build_answer_cards(r,c,it,d4,question=''):
@@ -177,12 +190,7 @@ def risk_presentation(store,task_id,context):
     card('association','冶炼工况与热响应','同期统计',association_summary,it['limit'],it['pairs'],
          ['target_id','x_name','y_name','n','r','interpretation','reason'],
          '同炉、同一窗口按日配对（A2及Sheet1 D24）','「解释指标」是工况，「响应指标」是温度、热流等结果。配对天数有限时，相关系数仅用于描述同期变化。',primary=True)
-    links = []
-    for name, field in factors:
-        matches = [(i, pair) for i, pair in enumerate(it['pairs']) if pair['x'] == field]
-        matches.sort(key=lambda item: (item[1].get('r') is None, -item[1]['n']))
-        for i, pair in matches[:3]:
-            links.append({'index': i, 'factor':field, 'label': f"{name}与{pair['y_name']}（{pair['n']} 个配对日）"})
+    links = factor_links(it['pairs'], factors)
     cards[-1]['row_links'] = links
     if factors and not links:
         cards[-1]['statement'] = '本次没有问题所涉及的负荷指标配对记录。下表列出其他可查的同期配对。'
@@ -257,7 +265,7 @@ def risk_presentation(store,task_id,context):
     answers = report_overview(r,it['pairs'],actions,factors,links)
     return {'intent':'risk_analysis','analysis_version':VERSION,'scope':{'furnace':parsed.get('furnace_number'),'tuyere':parsed.get('tuyere'),'elevation_m':parsed.get('elevation_m'),
             'time_range':bundle['time_range'],'requested_time_range':context.get('resolved_context',{}).get('time_range')},
-            'conclusion':'\n'.join(f"{item['question']} {item['text']}" for item in answers),
+            'conclusion':overview_text(answers),
             'answer_items':answers,
             'narrative':narrative,'answer_origin':'model' if narrative else 'program_facts',
             'task_id':task_id,

@@ -223,7 +223,7 @@ def register(app, settings, manager, accounts: AccountStore):
     def user_conversation(user_id: str, task_id: str, caller=Depends(admin)):
         target_principal(user_id)
         task = manager.store.get(task_id, user_id)
-        return {"question": task["request"]["question"], "previous_turns": manager.store.previous_turns(task)}
+        return {"question": task["request"]["question"], "previous_turns": manager.conversation_turns(task)}
 
     @app.get("/admin/users/{user_id}/tasks/{task_id}/evidence/{evidence_id}")
     def user_evidence(user_id: str, task_id: str, evidence_id: str, caller=Depends(admin)):

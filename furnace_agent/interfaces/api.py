@@ -145,7 +145,7 @@ def create_app(settings: Settings | None = None, manager: Manager | None = None)
     @app.get('/analysis/tasks/{task_id}/conversation')
     def conversation(task_id: str, caller: Principal = Depends(principal)):
         task = manager.store.get(task_id, caller.user_id)
-        return {'question': task['request']['question'], 'previous_turns': manager.store.previous_turns(task)}
+        return {'question': task['request']['question'], 'previous_turns': manager.conversation_turns(task)}
 
     @app.get("/analysis/tasks/{task_id}/presentation/evidence/{card_id}")
     def presentation_evidence(task_id: str, card_id: str, caller: Principal = Depends(principal)):
