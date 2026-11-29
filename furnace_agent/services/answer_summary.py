@@ -16,10 +16,15 @@ def risk_summary(report, context, actions):
     for row in current[:3]:
         lines.append(f"{row['位置']}：{row['当前残厚mm']:.2f} mm（模型试算）。")
     lines.append("原因：" + report['attribution_summary'] + " 同期变化不能单独确认主因。")
-    lines.append("空间对照：" + (report.get('spatial_summary') or "没有可比较的结果，影响范围待核实。"))
-    if '反对' in context.get('original_question', '') or '反证' in context.get('original_question', ''):
-        lines.append("支持线索：" + report['thermal_summary'] + "。" + report['model_summary'])
-        lines.append("相反或限制性证据：" + (report.get('spatial_summary') or "没有有效空间对照。") + " 上述变化本身不能确认环流主导。")
+    question = context.get('original_question', '')
+    if any(word in question for word in ('反对', '反证', '反驳')):
+        lines.append("热状态线索：" + report['thermal_summary'] + "。" + report['model_summary'])
+        for decision in report.get('decisions', []):
+            if decision.get('决策') == 'C1':
+                lines.append(f"{decision['目标']}：{decision['原因一判断']}。")
+        lines.append("限制判断的空间证据：" + (report.get('spatial_summary') or "没有有效空间对照。"))
+    else:
+        lines.append("空间对照：" + (report.get('spatial_summary') or "没有可比较的结果，影响范围待核实。"))
     lines.extend("建议：" + a['action'] for a in actions[:2] if a.get('action'))
     if not actions:
         lines.append("建议：核查目标及相邻位置同一时段的实测温度，再复核壁温映射与残厚轨迹。")

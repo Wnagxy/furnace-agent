@@ -70,6 +70,8 @@ class DomainTools:
             data["dataset_ref"] = None
             self.store.add_evidence(task_id,"supporting",data,active_only=True)
             return data
+        if not resolved.get("sensor_ids"):
+            raise ValueError("当前范围未登记可供逐点查询的温度通道。")
         data = await asyncio.to_thread(self.runtime.rows, resolved["sensor_ids"], resolved["time_range"], offset, limit)
         data["target_id"] = resolved["target_id"]
         # Save a real SensorDataset so the generic registry can consume this task's dataset_id.

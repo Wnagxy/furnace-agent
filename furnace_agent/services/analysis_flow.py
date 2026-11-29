@@ -156,7 +156,7 @@ async def prepare(tools, task_id, scope_ref):
             except Exception as e: item['errors'].append(role+': '+type(e).__name__+' '+str(e))
     from .analysis_context import prepare_comparisons
     try:
-        await prepare_comparisons(tools, task_id, context, bundle, started)
+        await prepare_comparisons(tools, task_id, context, bundle, started, offline)
     except RemotePending:
         checkpoint_inputs(tools,task_id,bundle)
         raise

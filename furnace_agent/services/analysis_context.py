@@ -126,7 +126,7 @@ def read_analysis_context(source, resolved):
     return result
 
 
-async def prepare_comparisons(tools, task_id, context, bundle, started):
+async def prepare_comparisons(tools, task_id, context, bundle, started, offline_roles=None):
     resolved = context['resolved_context']
     if bundle.get('analysis_context', {}).get('version') != VERSION:
         bundle['analysis_context'] = await asyncio.to_thread(read_analysis_context, tools.runtime, resolved)
@@ -134,7 +134,7 @@ async def prepare_comparisons(tools, task_id, context, bundle, started):
     previous = {i['target']['target_id']:i for i in bundle.get('comparison_items', [])}
     bundle['comparison_items'] = [previous.get(c['target']['target_id']) or
         {'target':c['target'],'errors':[],'relation':c['relation']} for c in extra['controls']]
-    offline_roles = tools.store.unavailable_roles(task_id)
+    offline_roles = set(offline_roles or ())
     slots = {'anomaly': asyncio.Semaphore(4), 'thickness': asyncio.Semaphore(1)}
 
     async def calculate_control(item):

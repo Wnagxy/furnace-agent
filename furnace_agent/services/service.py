@@ -73,9 +73,13 @@ class Manager:
                     self.store.defer_remote(task_id,str(exc))
                 except TimeoutError:
                     if self.store.has_pending_jobs(task_id):
-                        self.store.defer_remote(task_id,'本轮等待结束，远端作业完成后自动继续')
-                    else:
-                        await self.finish_interrupted(task_id,'TimeoutError')
+                        count = self.store.get(task_id)['payload'].get('worker_timeouts', 0) + 1
+                        self.store.update(task_id, worker_timeouts=count)
+                        if count < 3:
+                            self.store.defer_remote(task_id, f'本轮等待超时，已保存作业编号（{count}/3）')
+                            continue
+                        self.store.expire_pending_jobs(task_id)
+                    await self.finish_interrupted(task_id,'TimeoutError')
                 except asyncio.CancelledError:
                     state = self.store.get(task_id)['state']
                     if asyncio.current_task().cancelling():
@@ -457,7 +461,18 @@ class Manager:
         error = {"code": reason, "message": "execution did not complete; inspect limitations and verified evidence"}
         if details:
             error["details"] = details
-        if verified:
+        context = self.store.read_request_context(task_id) or {}
+        if (reason == 'TimeoutError' and context.get('resolved_context', {}).get('risk_assessment')
+                and self.store.datasets(task_id, 'analysis_inputs')):
+            from .decisions import synthesize_risk
+            assessment = synthesize_risk(self.store, task_id, context)
+            result = AnalysisResult(answer=assessment['summary'], completion='partial',
+                result_type='mixed', blocks=[{'type':'risk_assessment', 'data':assessment,
+                    'skill':'state-analysis', 'step_id':'risk_assessment'}],
+                limitations=['任务中断，以上仅包含已取得的分析结果。', reason],
+                knowledge_evidence_ids=[e['evidence_id'] for e in verified])
+            self.store.update(task_id, 'partial', result=result, error=error)
+        elif verified:
             brief = self.store.get(task_id)["payload"].get("brief", {})
             result = AnalysisResult(answer="执行未完成；仅返回已核验资料。", completion="partial",
                 limitations=[reason] + (["未完成模型复核：任务执行中断。"] if review_interrupted else []),

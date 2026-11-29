@@ -135,6 +135,12 @@ class Store:
             return {r[0] for r in c.execute("""SELECT DISTINCT json_extract(body,'$.role')
                 FROM runtime_jobs WHERE task_id=? AND json_extract(body,'$.status')='unavailable'""", (task_id,))}
 
+    def expire_pending_jobs(self, task_id):
+        with self.connect() as c:
+            c.execute("""UPDATE runtime_jobs SET body=json_set(body,'$.status','unavailable',
+                '$.reason','本地等待已到上限') WHERE task_id=?
+                AND json_extract(body,'$.status') IN ('submitted','queued','running')""", (task_id,))
+
     @contextmanager
     def connect(self):
         conn = sqlite3.connect(self.path, timeout=10)
@@ -292,7 +298,7 @@ class Store:
             payload=json.loads(row['payload'])
             payload.setdefault('resume_audit',[]).append({'at':utcnow().isoformat(),
                 'previous_state':row['state'],'previous_result':payload.get('result')})
-            payload.update(resume_execution=True,stage='waiting_remote',retry_at=utcnow().isoformat(),
+            payload.update(resume_execution=True,stage='waiting_remote',worker_timeouts=0,retry_at=utcnow().isoformat(),
                            tool_context_chars=0)
             c.execute("UPDATE tasks SET state='waiting_remote',payload=?,updated=? WHERE id=?",
                       (json.dumps(payload,ensure_ascii=False),utcnow().isoformat(),task_id))

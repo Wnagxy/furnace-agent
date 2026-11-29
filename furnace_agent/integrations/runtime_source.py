@@ -150,7 +150,7 @@ class RuntimeServices:
         first = record.get('wait_started') or datetime.now(TZ).timestamp()
 
         def save(value):
-            record.update(value, wait_started=first)
+            record.update(value, wait_started=first, role=role)
             save_job(record.copy())
 
         try:
