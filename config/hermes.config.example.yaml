@@ -1,0 +1,28 @@
+# Merge into a dedicated Hermes profile after checking the installed version.
+# This is a template, not a verified live Hermes installation.
+toolsets:
+  - mcp-furnace
+mcp_servers:
+  furnace:
+    url: http://127.0.0.1:8000/mcp/
+    enabled: true
+    timeout: 25
+    supports_parallel_tool_calls: false
+    tools:
+      include:
+        - get_analysis_context
+        - search_knowledge
+        - read_knowledge
+        - query_sensor_data
+        - read_sensor_window
+        - query_supporting_data
+        - list_calculations
+        - run_calculation
+        # New delivery tools require BF_RUNTIME_PACKAGE.
+        - query_runtime_data
+        - run_runtime_algorithm
+      resources: false
+      prompts: false
+agent:
+  max_turns: 20
+

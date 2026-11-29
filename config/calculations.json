@@ -1,0 +1,1010 @@
+{
+  "schema_version": "1.0",
+  "source": "config/hearth_matrix.json / Sheet3（初步资料）",
+  "state": "candidate",
+  "calculations": [
+    {
+      "calculation_id": "common.data_quality",
+      "version": "pending",
+      "name": "数据清洗与质量标记",
+      "stages": [
+        "P"
+      ],
+      "branches": [
+        "all"
+      ],
+      "inputs": [
+        "原序列与源质量",
+        "量程/缺测/重复处理规则"
+      ],
+      "metrics": [
+        {
+          "metric_id": "quality.valid_fraction",
+          "meaning": "有效数据比例",
+          "unit": "1"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "B20"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "common.unit_conversion",
+      "version": "pending",
+      "name": "单位转换与口径校验",
+      "stages": [
+        "P"
+      ],
+      "branches": [
+        "all"
+      ],
+      "inputs": [
+        "原值及单位",
+        "已确认转换规则"
+      ],
+      "metrics": [
+        {
+          "metric_id": "common.converted_value",
+          "meaning": "转换值",
+          "unit": "按登记单位"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "B19",
+        "D20",
+        "C20"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "common.time_space_alignment",
+      "version": "pending",
+      "name": "时间方位标高对齐",
+      "stages": [
+        "P"
+      ],
+      "branches": [
+        "all"
+      ],
+      "inputs": [
+        "带时区序列",
+        "测点空间字典",
+        "聚合与容差规则"
+      ],
+      "metrics": [
+        {
+          "metric_id": "alignment.matched_fraction",
+          "meaning": "可比较匹配比例",
+          "unit": "1"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "D25",
+        "F22"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "common.baseline",
+      "version": "pending",
+      "name": "基线标定",
+      "stages": [
+        "P"
+      ],
+      "branches": [
+        "all"
+      ],
+      "inputs": [
+        "开炉/大修稳定期数据",
+        "基线窗口与统计口径"
+      ],
+      "metrics": [
+        {
+          "metric_id": "baseline.reference",
+          "meaning": "测点基线",
+          "unit": "按测点单位"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "B21"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "common.statistics",
+      "version": "pending",
+      "name": "窗口统计",
+      "stages": [
+        "P",
+        "A"
+      ],
+      "branches": [
+        "all"
+      ],
+      "inputs": [
+        "质量通过的序列",
+        "窗口与聚合口径"
+      ],
+      "metrics": [
+        {
+          "metric_id": "statistics.mean",
+          "meaning": "窗口均值",
+          "unit": "按测点单位"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "F21"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "common.trend",
+      "version": "pending",
+      "name": "趋势与变化率",
+      "stages": [
+        "P",
+        "A"
+      ],
+      "branches": [
+        "all"
+      ],
+      "inputs": [
+        "时间戳和指标序列",
+        "拟合口径和最少样本数"
+      ],
+      "metrics": [
+        {
+          "metric_id": "trend.slope",
+          "meaning": "单位时间变化率",
+          "unit": "按指标单位/时间"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "C32",
+        "D24",
+        "F21"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "common.window_comparison",
+      "version": "pending",
+      "name": "前后窗口与对照比较",
+      "stages": [
+        "P",
+        "A"
+      ],
+      "branches": [
+        "all"
+      ],
+      "inputs": [
+        "事件前后与邻近部位数据",
+        "窗口和对照定义"
+      ],
+      "metrics": [
+        {
+          "metric_id": "comparison.delta",
+          "meaning": "窗口统计差值",
+          "unit": "按指标单位"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "E24",
+        "E31",
+        "E37"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "common.event_matching",
+      "version": "pending",
+      "name": "灌浆破损与测点事件匹配",
+      "stages": [
+        "P",
+        "A"
+      ],
+      "branches": [
+        "air_gap",
+        "grouting",
+        "cooling_damage"
+      ],
+      "inputs": [
+        "事件时间位置",
+        "测点方位标高",
+        "时间/空间容差"
+      ],
+      "metrics": [
+        {
+          "metric_id": "events.match_count",
+          "meaning": "匹配事件数量",
+          "unit": "次"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "D25",
+        "E33",
+        "F22"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "thermal.water_delta",
+      "version": "pending",
+      "name": "冷却水温差与温升",
+      "stages": [
+        "P"
+      ],
+      "branches": [
+        "circulation",
+        "air_gap",
+        "cooling_damage"
+      ],
+      "inputs": [
+        "进出水温度 ℃",
+        "同步配对规则"
+      ],
+      "metrics": [
+        {
+          "metric_id": "cooling.water_temperature_delta",
+          "meaning": "进出水温差",
+          "unit": "℃"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "B19",
+        "D19",
+        "F17"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "thermal.water_heat_flux",
+      "version": "pending",
+      "name": "水侧热流密度",
+      "stages": [
+        "P"
+      ],
+      "branches": [
+        "circulation",
+        "air_gap"
+      ],
+      "inputs": [
+        "水量及流量口径",
+        "温差",
+        "物性",
+        "有效冷却面积 m²"
+      ],
+      "metrics": [
+        {
+          "metric_id": "thermal.water_heat_flux",
+          "meaning": "水侧热流密度",
+          "unit": "kW/m²"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "B15",
+        "D19",
+        "D20"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "thermal.temperature_gradient",
+      "version": "pending",
+      "name": "温度梯度与特征温度",
+      "stages": [
+        "P"
+      ],
+      "branches": [
+        "circulation",
+        "air_gap"
+      ],
+      "inputs": [
+        "同部位热电偶温度 ℃",
+        "测点间距 m",
+        "结构几何"
+      ],
+      "metrics": [
+        {
+          "metric_id": "thermal.temperature_gradient",
+          "meaning": "温度梯度",
+          "unit": "℃/m"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "B16",
+        "B22"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "thermal.thermocouple_heat_flux",
+      "version": "pending",
+      "name": "砖侧热流密度",
+      "stages": [
+        "P"
+      ],
+      "branches": [
+        "circulation",
+        "air_gap"
+      ],
+      "inputs": [
+        "热电偶温度及位置",
+        "导热系数",
+        "传热几何/边界"
+      ],
+      "metrics": [
+        {
+          "metric_id": "thermal.thermocouple_heat_flux",
+          "meaning": "砖侧热流密度",
+          "unit": "kW/m²"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "B22",
+        "D18",
+        "D20"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "thermal.hot_face_temperature",
+      "version": "pending",
+      "name": "炭砖热面温度外推",
+      "stages": [
+        "P"
+      ],
+      "branches": [
+        "air_gap"
+      ],
+      "inputs": [
+        "温度场",
+        "材质物性",
+        "几何",
+        "边界条件"
+      ],
+      "metrics": [
+        {
+          "metric_id": "air_gap.hot_face_temperature",
+          "meaning": "炭砖热面温度",
+          "unit": "℃"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "D14"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "thermal.remaining_thickness",
+      "version": "pending",
+      "name": "炭砖残厚反算",
+      "stages": [
+        "P"
+      ],
+      "branches": [
+        "circulation",
+        "air_gap"
+      ],
+      "inputs": [
+        "热电偶温度",
+        "设计厚度",
+        "物性",
+        "热边界"
+      ],
+      "metrics": [
+        {
+          "metric_id": "thermal.remaining_thickness",
+          "meaning": "炭砖残厚",
+          "unit": "mm"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "B14",
+        "B22",
+        "D17"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "thermal.equivalent_gap",
+      "version": "pending",
+      "name": "等效气隙与热阻反算",
+      "stages": [
+        "P"
+      ],
+      "branches": [
+        "air_gap"
+      ],
+      "inputs": [
+        "同部位温差与热流",
+        "界面模型",
+        "介质物性"
+      ],
+      "metrics": [
+        {
+          "metric_id": "air_gap.equivalent_gap",
+          "meaning": "等效气隙",
+          "unit": "mm"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "D15",
+        "D21"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "thermal.gap_growth",
+      "version": "pending",
+      "name": "气隙发展速率",
+      "stages": [
+        "P",
+        "A"
+      ],
+      "branches": [
+        "air_gap"
+      ],
+      "inputs": [
+        "已验证气隙序列",
+        "时间口径",
+        "拟合规则"
+      ],
+      "metrics": [
+        {
+          "metric_id": "air_gap.growth_rate",
+          "meaning": "气隙发展速率",
+          "unit": "mm/月"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "D16",
+        "D24",
+        "D29"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "thermal.heat_flux_ratio",
+      "version": "pending",
+      "name": "两种热流口径比值",
+      "stages": [
+        "A"
+      ],
+      "branches": [
+        "air_gap"
+      ],
+      "inputs": [
+        "同部位同窗口砖侧/水侧热流",
+        "面积与单位校验"
+      ],
+      "metrics": [
+        {
+          "metric_id": "air_gap.heat_flux_ratio",
+          "meaning": "水侧与砖侧热流比",
+          "unit": "1"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "D27"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "circulation.index",
+      "version": "pending",
+      "name": "铁水环流指数",
+      "stages": [
+        "P",
+        "A"
+      ],
+      "branches": [
+        "circulation"
+      ],
+      "inputs": [
+        "温度场",
+        "送风/产铁",
+        "已确认指数定义"
+      ],
+      "metrics": [
+        {
+          "metric_id": "circulation.index",
+          "meaning": "环流指数",
+          "unit": "待定义"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "B17",
+        "B23",
+        "B29"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "circulation.blast_energy",
+      "version": "pending",
+      "name": "鼓风动能与源指标核验",
+      "stages": [
+        "P"
+      ],
+      "branches": [
+        "circulation"
+      ],
+      "inputs": [
+        "送风/喷吹及风口参数或源指标版本",
+        "确认物理定义"
+      ],
+      "metrics": [
+        {
+          "metric_id": "circulation.blast_energy",
+          "meaning": "鼓风动能",
+          "unit": "待确认物理量及单位"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "B18",
+        "B23"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "circulation.spatial_consistency",
+      "version": "pending",
+      "name": "纵向周向侵蚀一致性",
+      "stages": [
+        "A"
+      ],
+      "branches": [
+        "circulation"
+      ],
+      "inputs": [
+        "对齐的温度/残厚",
+        "空间字典",
+        "一致性算法"
+      ],
+      "metrics": [
+        {
+          "metric_id": "circulation.spatial_consistency",
+          "meaning": "空间一致性指数",
+          "unit": "待定义"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "B27",
+        "B49"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "harmful_elements.load",
+      "version": "pending",
+      "name": "碱锌铅负荷与入炉总量",
+      "stages": [
+        "P"
+      ],
+      "branches": [
+        "harmful_elements"
+      ],
+      "inputs": [
+        "配料消耗 t",
+        "化验含量与基准",
+        "同期铁量 tHM"
+      ],
+      "metrics": [
+        {
+          "metric_id": "harmful_elements.alkali_load",
+          "meaning": "入炉碱负荷",
+          "unit": "kg/tHM"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "C14",
+        "C15",
+        "C16",
+        "C20"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "harmful_elements.balance",
+      "version": "pending",
+      "name": "元素物料平衡富集排出率",
+      "stages": [
+        "P",
+        "A"
+      ],
+      "branches": [
+        "harmful_elements"
+      ],
+      "inputs": [
+        "入炉量",
+        "渣铁煤气灰排出量及化验",
+        "库存边界"
+      ],
+      "metrics": [
+        {
+          "metric_id": "harmful_elements.enrichment",
+          "meaning": "循环富集倍数",
+          "unit": "1"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "C17",
+        "C21",
+        "C36"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "harmful_elements.burden_share",
+      "version": "pending",
+      "name": "高碱含锌料比例曲线",
+      "stages": [
+        "P"
+      ],
+      "branches": [
+        "harmful_elements"
+      ],
+      "inputs": [
+        "各料种消耗质量",
+        "高碱含锌分类规则"
+      ],
+      "metrics": [
+        {
+          "metric_id": "harmful_elements.burden_share",
+          "meaning": "有害料质量占比",
+          "unit": "%"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "C18",
+        "C22"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "harmful_elements.source_decomposition",
+      "version": "pending",
+      "name": "分料种负荷来源拆分",
+      "stages": [
+        "A"
+      ],
+      "branches": [
+        "harmful_elements"
+      ],
+      "inputs": [
+        "分料种消耗及化验",
+        "负荷前后对照口径"
+      ],
+      "metrics": [
+        {
+          "metric_id": "harmful_elements.source_load",
+          "meaning": "分料种负荷",
+          "unit": "kg/tHM"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "C32",
+        "C33"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "grouting.pressure_ratio",
+      "version": "pending",
+      "name": "灌浆压力比",
+      "stages": [
+        "P",
+        "A"
+      ],
+      "branches": [
+        "grouting"
+      ],
+      "inputs": [
+        "灌浆压力 MPa",
+        "已确认允许压力 MPa 及适用范围"
+      ],
+      "metrics": [
+        {
+          "metric_id": "grouting.pressure_ratio",
+          "meaning": "灌浆压力比",
+          "unit": "1"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "E14",
+        "E20",
+        "E27"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "grouting.quantity_distribution",
+      "version": "pending",
+      "name": "灌浆用量密度与周向占比",
+      "stages": [
+        "P",
+        "A"
+      ],
+      "branches": [
+        "grouting"
+      ],
+      "inputs": [
+        "单孔/次用量 kg或m³",
+        "长度 m",
+        "覆盖角度与空间定义"
+      ],
+      "metrics": [
+        {
+          "metric_id": "grouting.circumferential_share",
+          "meaning": "周向覆盖比例",
+          "unit": "%"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "E15",
+        "E16",
+        "E23",
+        "E29"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "grouting.step_decay",
+      "version": "pending",
+      "name": "温度阶跃持续与衰减",
+      "stages": [
+        "P",
+        "A"
+      ],
+      "branches": [
+        "grouting",
+        "air_gap"
+      ],
+      "inputs": [
+        "事件前后及邻近测点",
+        "窗口",
+        "检测/衰减规则"
+      ],
+      "metrics": [
+        {
+          "metric_id": "grouting.step_duration",
+          "meaning": "阶跃持续时间",
+          "unit": "h"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "E17",
+        "E24",
+        "E31",
+        "E37"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "cooling_damage.event_statistics",
+      "version": "pending",
+      "name": "破损频次与未处理时长",
+      "stages": [
+        "P",
+        "A"
+      ],
+      "branches": [
+        "cooling_damage"
+      ],
+      "inputs": [
+        "发现/处理时间",
+        "部位类型",
+        "重复事件合并规则"
+      ],
+      "metrics": [
+        {
+          "metric_id": "cooling_damage.frequency",
+          "meaning": "破损频次",
+          "unit": "次/天"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "F15",
+        "F16",
+        "F23",
+        "F29"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "cooling_damage.water_balance",
+      "version": "pending",
+      "name": "水量平衡与漏水量",
+      "stages": [
+        "P"
+      ],
+      "branches": [
+        "cooling_damage"
+      ],
+      "inputs": [
+        "进出水及补水 m³/h",
+        "蒸发排污",
+        "库存变化"
+      ],
+      "metrics": [
+        {
+          "metric_id": "cooling_damage.leak_rate",
+          "meaning": "漏水量",
+          "unit": "m³/h"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "F14",
+        "F20",
+        "F21"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "cooling_damage.accumulation",
+      "version": "pending",
+      "name": "漏水积水贡献拆分",
+      "stages": [
+        "P",
+        "A"
+      ],
+      "branches": [
+        "cooling_damage"
+      ],
+      "inputs": [
+        "漏水",
+        "排水蒸发",
+        "其他来源",
+        "积水平衡模型"
+      ],
+      "metrics": [
+        {
+          "metric_id": "cooling_damage.accumulation",
+          "meaning": "漏水积水贡献",
+          "unit": "m³"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "F26"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "analysis.correlation",
+      "version": "pending",
+      "name": "相关与滞后相关",
+      "stages": [
+        "A"
+      ],
+      "branches": [
+        "all"
+      ],
+      "inputs": [
+        "对齐指标",
+        "滞后范围",
+        "样本数及检验口径"
+      ],
+      "metrics": [
+        {
+          "metric_id": "analysis.correlation",
+          "meaning": "相关系数",
+          "unit": "1"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "B29",
+        "C27",
+        "C29",
+        "C34",
+        "D31",
+        "D33",
+        "F24",
+        "F27"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "analysis.erosion_attribution",
+      "version": "pending",
+      "name": "侵蚀贡献度定量归因",
+      "stages": [
+        "A"
+      ],
+      "branches": [
+        "all"
+      ],
+      "inputs": [
+        "候选暴露",
+        "侵蚀结果",
+        "对照混杂因素",
+        "专门归因方法"
+      ],
+      "metrics": [
+        {
+          "metric_id": "analysis.erosion_contribution",
+          "meaning": "侵蚀贡献度",
+          "unit": "%"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "C34",
+        "C35",
+        "C51"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    },
+    {
+      "calculation_id": "rules.threshold_evaluation",
+      "version": "pending",
+      "name": "生效阈值与组合规则比较",
+      "stages": [
+        "P",
+        "A",
+        "C"
+      ],
+      "branches": [
+        "all"
+      ],
+      "inputs": [
+        "已验证指标",
+        "已确认规则与参数版本",
+        "炉型/炉号/时效"
+      ],
+      "metrics": [
+        {
+          "metric_id": "rules.matched",
+          "meaning": "生效规则是否命中",
+          "unit": "bool"
+        }
+      ],
+      "applicability": "须确认炉型、空间位置、时间窗口、输入单位及算法边界；仅登记候选能力",
+      "source_cells": [
+        "B47",
+        "C45",
+        "C47",
+        "C49",
+        "D45",
+        "D47",
+        "E20",
+        "E45",
+        "E47",
+        "F45"
+      ],
+      "gap": "待提供固定程序、完整输入输出定义、参数及标准算例；未启用"
+    }
+  ]
+}

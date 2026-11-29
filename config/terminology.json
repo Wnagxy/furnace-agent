@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "terms": [
+    {
+      "term": "深电偶",
+      "aliases": [
+        "深热电偶",
+        "深层电偶"
+      ],
+      "measurement": "deep_temperature",
+      "source": "20261109 target.parameter_defaults.source_deep_sensor"
+    },
+    {
+      "term": "浅电偶",
+      "aliases": [
+        "浅热电偶",
+        "浅层电偶"
+      ],
+      "measurement": "shallow_temperature",
+      "source": "20261109 target.parameter_defaults.source_shallow_sensor"
+    },
+    {
+      "term": "壁温",
+      "aliases": [
+        "壁体温度"
+      ],
+      "measurement": "wall_temperature",
+      "source": "20261109 wall_temperature_mapping.json"
+    },
+    {
+      "term": "残厚",
+      "aliases": [
+        "残余厚度"
+      ],
+      "measurement": "thickness",
+      "source": "20261109 README thickness output carbon_residual_thickness_m"
+    }
+  ]
+}
