@@ -182,9 +182,10 @@ def risk_presentation(store,task_id,context):
         actions=[{'reason':a['reason'],'action':a['text'],'effect':a['effect'],'evidence_ids':a['evidence_ids']} for a in narrative['actions']]
         judgments[2].update(answer=narrative['cause_analysis']['text'],basis='',limit='',
                             evidence_ids=narrative['cause_analysis']['evidence_ids'])
+    from .answer_summary import risk_summary, meeting_observations
     return {'intent':'risk_analysis','analysis_version':VERSION,'scope':{'furnace':parsed.get('furnace_number'),'tuyere':parsed.get('tuyere'),'elevation_m':parsed.get('elevation_m'),
             'time_range':bundle['time_range'],'requested_time_range':context.get('resolved_context',{}).get('time_range')},
-            'conclusion':narrative['conclusion']['text'] if narrative else r['conclusion'],
+            'conclusion':(narrative['conclusion']['text'] if narrative else risk_summary(r,context,it['actions']))+'\n'+meeting_observations(r,context,it['pairs']),
             'narrative':narrative,'answer_origin':'model' if narrative else 'program_facts',
             'task_id':task_id,'program_answer':program_answer,
             'narrative_status':generated.get('status') if generated else 'not_generated',

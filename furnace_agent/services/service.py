@@ -401,14 +401,18 @@ class Manager:
             self.store.record_step(task_id,{"stage":"risk_assessment","status":"completed","result_ref":assessment["result_ref"]})
             if not any(q["field"] not in ("initial_state_evidence", "wall_mapping_evidence", "d4_mapping_evidence") for q in context["clarifications"]):
                 ask_review_questions(self.store, task_id, context)
-        result = AnalysisResult(answer="已按请求返回数据或程序结果。" if blocks else "尚未取得可用结果。",
+        from .answer_summary import result_summary
+        for messages in context.get('step_limitations', {}).values():
+            limitations.extend(messages)
+        result = AnalysisResult(answer=risk_answer or result_summary(blocks, context, limitations),
             result_type="mixed" if len(blocks)>1 else blocks[0]["type"] if blocks else "limited",
             blocks=blocks, limitations=list(dict.fromkeys(limitations)),
             follow_up_questions=[q["question"] for q in context["clarifications"]],
             completion="needs_input" if context["clarifications"] else "partial" if limitations else "completed")
-        if risk_answer: result.answer=risk_answer
+        if risk_answer and context.get('step_limitations'):
+            result.answer += '\n' + '\n'.join(dict.fromkeys(message for group in context['step_limitations'].values() for message in group))
         if context["clarifications"]:
-            result.answer = "已返回可独立执行的结果；其余步骤需要补充信息。" if blocks else "请补充必需参数后继续。"
+            result.answer += "\n请补充下方参数以继续分析。"
         self.store.update(task_id,result.completion,result=result,elapsed_seconds=time.monotonic()-started)
 
     async def finish_interrupted(self, task_id, reason, details=None):

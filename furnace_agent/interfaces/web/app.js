@@ -387,10 +387,10 @@ function renderTask() {
   notice(hasFinalAnswer ? "" : warnings.join("\n"), task.state === "failed");
   renderStructuredResult();
   $("chat-response").replaceChildren();
-  const summary = result?.blocks?.length ? result.blocks.map(b => {
+  const summary = result?.answer || (result?.blocks?.length ? result.blocks.map(b => {
     const view = ResultView.describe(b, task.request_context);
     return "### " + view.title + "\n\n" + view.paragraphs.join("\n\n");
-  }).join("\n\n") : (result?.answer || STATE_LABELS[task.state] || "");
+  }).join("\n\n") : (task.remote_wait_reason || STATE_LABELS[task.state] || ""));
   markdown($("chat-response"), summary);
   $("chat-response").hidden = false;
   $("open-result").hidden = !result || task.brief?.intent === "general_chat";

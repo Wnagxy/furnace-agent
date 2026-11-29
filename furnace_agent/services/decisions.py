@@ -47,8 +47,11 @@ def synthesize_risk(store, task_id, context):
     if generated and generated.get('status')=='completed':
         report['summary']=generated['summary']
     else:
-        report['summary']='综合回答尚未生成，以下为计算摘要。\n'+report['conclusion']
-    if knowledge: report['summary']+='\nK：'+knowledge.get('summary','')+'\n'+'\n'.join(f"{s['title']}（{s['locator']}）：{s['content']}" for s in sources)
+        from .answer_summary import risk_summary
+        report['summary']=risk_summary(report, context, history['interpretation']['actions'])
+    from .answer_summary import meeting_observations
+    report['summary'] += '\n' + meeting_observations(report, context, history['interpretation']['pairs'])
+    if knowledge: report['summary']+='\nK：'+knowledge.get('summary','')
     return {'kind':'risk_assessment','analysis_version':report['version'],'summary':report['summary'],
             'rows':[{k:v for k,v in f.items() if k not in ('history','daily')} for f in report['facts']],
             'next_actions':([a['text'] for a in generated['answer']['actions']] if generated and generated.get('status')=='completed'
