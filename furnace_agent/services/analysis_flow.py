@@ -30,6 +30,8 @@ def branches_for(question, parsed=None):
 
 
 def select_targets(source, question, filters):
+    from .question_parser import location_text
+    question = location_text(question)
     winds=[int(x) for x in re.findall(r'(\d+)\s*(?:#|号)\s*风口',question)]
     elevations=re.findall(r'(\d+\.\d+)\s*(?:m|米)',question)
     if not winds and filters.get('tuyere') is not None: winds=[filters['tuyere']]

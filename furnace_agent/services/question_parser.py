@@ -10,6 +10,19 @@ from ..models import ParsedQuestion, TimeRange, ExtractedNumber
 
 TZ = ZoneInfo("Asia/Shanghai")
 OPERATIONAL = {"data_query", "calculation", "state_analysis", "attribution"}
+CALENDAR_RANGE = re.compile(
+    r'(?<!\d)(?P<year>\d{4})年\s*(?P<month>\d{1,2})月\s*(?P<day>\d{1,2})\s*[日号]?'
+    r'\s*(?:至|到|[-—–~～])\s*(?:(?P<end_year>\d{4})年\s*)?'
+    r'(?:(?P<end_month>\d{1,2})月\s*)?(?P<end_day>\d{1,2})\s*[日号](?!期)')
+CALENDAR_DAY = re.compile(
+    r'(?<!\d)(?P<year>\d{4})年\s*(?P<month>\d{1,2})月\s*(?P<day>\d{1,2})(?:日|号(?!\s*风口))')
+
+
+def location_text(question):
+    # Preserve offsets used by ExtractedNumber when a date is adjacent to 风口.
+    for pattern in (CALENDAR_RANGE, CALENDAR_DAY):
+        question = pattern.sub(lambda match: ' ' * len(match[0]), question)
+    return question
 
 
 def fabricated_report_requested(text):
@@ -72,7 +85,8 @@ def extract_question(question, proposed=None):
     p.terms = [term for term in p.terms if term in question]
     furnace = re.search(r"(?:([0-9一二三四五六七八九十两]+)\s*号(?:高)?炉|(?:BF\s*(\d+))|(?:(\d+)\s*BF))", question, re.I)
     p.furnace_number = location_number(next(v for v in furnace.groups() if v)) if furnace else None
-    wind = re.search(r"([0-9一二三四五六七八九十两]+)\s*(?:#|号)\s*风口", question)
+    places = location_text(question)
+    wind = re.search(r"([0-9一二三四五六七八九十两]+)\s*(?:#|号)\s*风口", places)
     p.tuyere = location_number(wind[1]) if wind else None
     elevation = re.search(r"(?:标高\s*)?(\d+\.\d+)\s*(?:m|米)", question, re.I)
     p.elevation_m = elevation[1] if elevation else None
@@ -116,7 +130,7 @@ def extract_question(question, proposed=None):
                 (numeric+r"\s*(?:℃|°C|摄氏度)", "measurement", "degC"),
                 (numeric+r"\s*mm\b", "measurement", "mm")]
     for pattern, role, unit in patterns:
-        for m in re.finditer(pattern, question, re.I):
+        for m in re.finditer(pattern, places if role == "identifier" else question, re.I):
             before = question[max(0, m.start()-12):m.start()]
             actual_role = "condition" if re.search(r"假设|如果|低于|高于|阈值|[<>≤≥]", before) else "delta" if re.search(r"升高|下降|增加|减少", before) else role
             comparator = next((v for k,v in [("不低于",">="),("不高于","<="),("低于","<"),("高于",">"),("≤","<="),("≥",">="),("<","<"),(">",">")] if k in before), None)
@@ -126,11 +140,13 @@ def extract_question(question, proposed=None):
     if relative:
         p.time_expression=relative[0]
         p.numbers.append(ExtractedNumber(raw_text=relative[0],value=str({"两":2,"二":2,"一":1,"三":3}.get(relative[1],relative[1])),unit=relative[2],role="duration"))
+    elif (calendar := CALENDAR_RANGE.search(question) or CALENDAR_DAY.search(question)):
+        p.time_expression = calendar[0]
     elif re.search(r"\d{4}-\d{2}-\d{2}",question):
         p.time_expression=" 至 ".join(re.findall(r"\d{4}-\d{2}-\d{2}",question))
     p.terms = list(dict.fromkeys(p.terms + [t for t in ("深电偶", "浅电偶", "壁温", "残厚", "气隙", "环流", "标高", "风口") if t in question]))
     # Multiple locations are deliberately clarified, not silently collapsed to the first.
-    if len(set(re.findall(r"([0-9一二三四五六七八九十两]+)\s*(?:#|号)\s*风口", question))) > 1:
+    if len(set(re.findall(r"([0-9一二三四五六七八九十两]+)\s*(?:#|号)\s*风口", places))) > 1:
         p.ambiguities.append("本版先处理一个位置，请指定本次风口。")
     return ParsedQuestion.model_validate(p.model_dump())
 
@@ -145,12 +161,24 @@ def parse_window(text, reference):
     if len(dates) == 1:
         start = stamp(dates[0])
         if len(dates[0]) == 10: return TimeRange(start=start, end=start+timedelta(days=1)).model_dump(mode="json")
-    # A calendar month includes its final day; all downstream windows are [start,end).
-    month = re.search(r'(?<!\d)(\d{4}|\d{2})(?:年|[-/])(\d{1,2})(?:月|月份)(?!\d)', text)
+    calendar = CALENDAR_RANGE.search(text) or CALENDAR_DAY.search(text)
+    if calendar:
+        year, month, day = (int(calendar[key]) for key in ('year', 'month', 'day'))
+        start = datetime(year, month, day, tzinfo=TZ)
+        end = start
+        if calendar.re is CALENDAR_RANGE:
+            end = datetime(int(calendar['end_year'] or year), int(calendar['end_month'] or month),
+                           int(calendar['end_day']), tzinfo=TZ)
+        if not re.match(r'\s*[（(]?\s*(?:结束(?:时刻|日)?不含|不含(?:结束日|末日|当天)?)', text[calendar.end():]):
+            end += timedelta(days=1)
+        return TimeRange(start=start, end=end).model_dump(mode='json')
+    # "6月4号风口" specifies a whole month and tuyere 4.
+    month_text = re.sub(r'\d+\s*(?:号|#)\s*风口', ' ', text)
+    month = re.search(r'(?<!\d)(\d{4}|\d{2})(?:年|[-/])(\d{1,2})(?:月份|月)(?!\d)', month_text)
     if not month:
         month = re.search(r'(?<!\d)(\d{4})-(\d{2})(?![-\d])', text)
     if month:
-        suffix=text[month.end():]
+        suffix=month.string[month.end():]
         if re.match(r'(?:初|中旬|上旬|下旬|底|末|上半月|下半月)',suffix) or re.match(r'\s*(?:至|到|—|~|～)\s*(?:\d{2,4}(?:年|-))?\d{1,2}月',suffix):
             raise ValueError('请明确月内或跨月的起止日期')
         year,number=int(month[1]),int(month[2])
@@ -359,7 +387,17 @@ def resolve_context(task, parsed, source, parent=None, *, goal=None, goal_parse=
         consent=answers.get("trial_consent") or (parent or {}).get("resolved_context",{}).get("trial_consent")
         context["resolved_context"]["trial_consent"]=consent
         if consent == "暂不计算": context.setdefault("step_limitations", {}).setdefault("thickness", []).append("用户选择暂不计算，未提交残厚作业。")
-        elif consent != "同意试算" and not any(q['field'] in ('analysis_scope','location','furnace') for q in context['clarifications']): ask("trial_consent","残厚使用候选几何和映射代理壁温，属于试算，是否继续？",["同意试算","暂不计算"], ["thickness"])
+        elif consent != "同意试算" and not any(q['field'] in ('analysis_scope','location','furnace') for q in context['clarifications']):
+            scope_details = []
+            if branches and parsed.elevation_m and selected_targets:
+                scope_details.append(f"标高 {parsed.elevation_m} m")
+                if parsed.tuyere is not None:
+                    scope_details.append(f"{parsed.tuyere}号风口")
+                scope_details.append(f"匹配 {len(selected_targets)} 个计算组")
+            if scope_details and algorithm_window:
+                scope_details.append(f"{algorithm_window['start']} 至 {algorithm_window['end']}（结束时刻不含）")
+            scope_text = '，'.join(scope_details) + '。' if scope_details else ''
+            ask("trial_consent",scope_text+"残厚使用候选几何和映射代理壁温，属于试算，是否继续？",["同意试算","暂不计算"], ["thickness"])
     observed_at = answers.get("observed_at") or (parent or {}).get("resolved_context",{}).get("reported_observed_at")
     # 用户明确拒绝/无法提供时刻时不再重复追问：读数核对记为受限，整段分析照常执行。
     declined_observed = any(w in (answers.get("observed_at") or "") for w in ("暂不提供", "不记得", "无法提供", "不提供", "跳过", "按整月"))
