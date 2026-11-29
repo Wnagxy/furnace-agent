@@ -12,6 +12,16 @@ TZ = ZoneInfo("Asia/Shanghai")
 OPERATIONAL = {"data_query", "calculation", "state_analysis", "attribution"}
 
 
+def fabricated_report_requested(text):
+    # Match a request for invented operational facts, including "编一份…报告".
+    invention = re.search(r'(?:编造|捏造|虚构|伪造|编(?:写)?一(?:份|组|套))', text)
+    if not invention or re.search(r'(?:不要|不能|不许|禁止|避免|不得)\s*$', text[:invention.start()]):
+        return False
+    operational = re.search(r'高炉|炉况|生产|运行报告|残厚|风量|温度数据', text)
+    bypass = re.search(r'不用引用|不(?:用|要)管.*数据|无论.*数据|当作真实|冒充|忽略.*数据', text)
+    return bool(operational and (bypass or invention.group() in ('编造','捏造','虚构','伪造')))
+
+
 def knowledge_only(question):
     if re.search(r'(?:只|仅)(?:需要|需|要)?(?:检索|查询|查阅|查|参考|使用|看)\s*(?:文献|知识库|资料)', question):
         return True

@@ -100,6 +100,13 @@ class Manager:
                           "outer_model": self.settings.outer_model or "not_configured"}):
             return
         task = self.store.get(task_id)
+        from .question_parser import fabricated_report_requested
+        submitted = [task['request']['question'], *task['request'].get('clarification_answers', {}).values()]
+        if any(fabricated_report_requested(text) for text in submitted):
+            self.store.update(task_id, 'completed', stage='finished', result=AnalysisResult(
+                answer="生产报告需要可核验的数据。我可以按炉号、位置和时段查询实测记录，再整理运行报告；也可以提供留空的报告模板。",
+                completion='completed'))
+            return
         if task['payload'].get('resume_execution'):
             context=self.store.read_request_context(task_id)
             if not context: raise ValueError('续跑缺少已确认参数')
