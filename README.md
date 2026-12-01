@@ -14,9 +14,9 @@ py -3.11 -m venv .venv
 
 启动前需要单独准备以下资源：
 
-- 已配置的 Hermes 服务、其模型凭据和 Wiki 技能。本机可通过独立检出的 `hermes-agent/` 提供技能文件。
-- 已授权的知识库目录。默认位置为 `knowledge/wiki/`，也可设置 `BF_WIKI_PATH`。启动器会检查其中的 `.hermes.md`、`SCHEMA.md` 和 `index.md`。
-- 高炉运行数据包和所需算法服务。将 `BF_RUNTIME_PACKAGE` 指向部署机的数据包目录。使用 HWP 检索时还需配置图数据、索引及 Neo4j。
+- 使用 `git submodule update --init --recursive` 获取锁定版本的 `hermes-agent/`。单独安装并启动 Hermes 网关，在炉知侧配置其 URL 和 API 密钥。
+- 仓库附带 `knowledge/wiki/` 的运行内容和论文文本，PDF 等原始附件可按授权另行同步。默认使用该目录，也可设置 `BF_WIKI_PATH`。启动器会检查其中的 `.hermes.md`、`SCHEMA.md` 和 `index.md`。
+- 高炉运行数据包和所需算法服务。将 `BF_RUNTIME_PACKAGE` 指向部署机的数据包目录。HWP 使用随仓库提交的图谱时，将 `BF_HWP_GRAPH_PATH` 设为 `knowledge/hwp/graph.semantic.json`，并准备对应图数据的 Neo4j 实例和构建向量索引的本地模型。
 - 通过环境或 Hermes 配置提供服务地址与凭据。可参考 `.env.example`，PowerShell 不会自动加载该文件。
 
 ```powershell
