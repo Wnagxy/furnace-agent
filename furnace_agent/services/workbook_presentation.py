@@ -29,11 +29,11 @@ def factor_links(pairs, factors):
         matches = [(i, pair) for i, pair in enumerate(pairs) if pair['x'] == field]
         matches.sort(key=lambda item: (item[1].get('r') is None, -item[1]['n']))
         for i, pair in matches[:3]:
-            links.append({'index': i, 'factor':field, 'label': f"{name}与{pair['y_name']}（{pair['n']} 个配对日）"})
+            links.append({'index': i, 'where': [{key: pair[key] for key in ('target_id', 'x', 'y')}], 'factor':field, 'label': f"{name}与{pair['y_name']}（{pair['n']} 个配对日）"})
     return links
 
 
-def report_overview(report, pairs, actions, factors, row_links):
+def report_overview(report, pairs, actions, factors, row_links, spatial=None):
     targets = [row for row in report['facts'] if row['primary']]
     alarmed = [row for row in targets if row['events'] or (row['报警日'] or 0) > 0]
     alarms = len(alarmed)
@@ -51,16 +51,33 @@ def report_overview(report, pairs, actions, factors, row_links):
              '尚无连续模型残厚结果，侵蚀风险仍需核实')
     missing = len(targets) - assessed
     coverage = f'，另有 {missing} 组缺少检测结果' if assessed and missing else ''
-    readings = [m for row in alarmed for m in row['measures']
-                if m['类型'] == '实测温度' and all(finite(m[k]) for k in ('起值', '末值', '变化'))]
+    readings = [
+        (row['target_id'], m) for row in alarmed for m in row['measures']
+        if m['类型'] == '实测温度' and all(finite(m[k]) for k in ('起值', '末值', '变化'))
+    ][:2 if alarms == 1 else 1]
     evidence = '，'.join(f"{m['指标']} 从 {fmt(m['起值'])} 升至 {fmt(m['末值'])} ℃（升高 {fmt(m['变化'])} ℃）"
                          if m['变化'] > 0 else
                          f"{m['指标']} 从 {fmt(m['起值'])} 变为 {fmt(m['末值'])} ℃（变化 {_signed(m['变化'], '℃')}）"
-                         for m in readings[:2 if alarms == 1 else 1])
+                         for _, m in readings)
     thermal_answer = f'{thermal}{coverage}。'
     if evidence:
         thermal_answer += ('例如，' if alarms > 1 else '同期，') + evidence + '。'
-    items = [{'question':'有没有异常？','text':thermal_answer + model + '。'}]
+    evidence_links = []
+    if any(row['events'] for row in alarmed):
+        evidence_links.append({'label':'查看异常事件', 'card_id':'timeline',
+                               'where':[{'target_id':row['target_id']} for row in alarmed if row['events']]})
+    assessed_rows = [row for row in targets if row['报警日'] is not None]
+    if assessed_rows and (not alarms or any(not row['events'] for row in alarmed)):
+        evidence_links.append({'label':'查看目标报警统计', 'card_id':'controls',
+                               'where':[{'target_id':row['target_id']} for row in assessed_rows]})
+    if readings:
+        evidence_links.append({'label':'查看测点温度', 'card_id':'responses',
+                               'where':[{'target_id':target, 'sensor_id':m['sensor_id']} for target, m in readings]})
+    residuals = [{'target_id':row['target_id'], '指标':'模型残厚'} for row in targets
+                 if row['模型累计下降mm'] is not None]
+    if residuals:
+        evidence_links.append({'label':'查看残厚试算', 'card_id':'responses', 'where':residuals})
+    items = [{'question':'有没有异常？','text':thermal_answer + model + '。','evidence_links':evidence_links}]
     for name, field in factors:
         link = next((link for link in row_links if link['factor'] == field), None)
         pair = pairs[link['index']] if link else None
@@ -72,10 +89,25 @@ def report_overview(report, pairs, actions, factors, row_links):
             basis = '本次缺少可用的同期相关结果。'
         items.append({'question':f'{name}能解释侵蚀吗？',
                       'text':f'现有证据不足以确认{name}是侵蚀主因。{basis}',
-                      'evidence_label':f'查看{name}证据', 'row_index':link['index'] if link else None})
+                      'evidence_links':[{'label':f'查看{name}证据', 'card_id':'association', 'where':link['where']}] if link else []})
     if alarms:
-        items.append({'question':'下一步先核查什么？',
-                      'text':'先核查目标上下左右最近的四个邻点，逐点对比报警时段的实测温度。同标高对照数量不能直接当作四邻点覆盖。'})
+        next_step = '先核查目标上下左右最近的四个邻点，逐点对比报警时段的实测温度。同标高对照数量不能直接当作四邻点覆盖。'
+        comparisons = spatial or {}
+        target_ids = {row['target_id'] for row in alarmed}
+        registered = [row for row in comparisons.get('rows', [])
+                      if row['target_id'] in target_ids and row.get('neighbor_registration')]
+        overlaps = [row for row in comparisons.get('event_overlaps', []) if row['target_id'] in target_ids]
+        links = []
+        if registered:
+            links.append({'label':'查看已登记邻点对照','card_id':'spatial',
+                          'where':[{key:row[key] for key in ('target_id','sensor','control_id','control_sensor')}
+                                   for row in registered]})
+        if overlaps:
+            count = len({row['control_id'] for row in overlaps})
+            next_step += f'已有 {count} 个对照组与目标异常时段重叠。'
+            links.append({'label':'查看同期异常对照','card_id':'overlap',
+                          'where':[{'target_id':target} for target in sorted({row['target_id'] for row in overlaps})]})
+        items.append({'question':'下一步先核查什么？','text':next_step,'evidence_links':links})
     elif actions:
         items.append({'question':'下一步先核查什么？','text':actions[0]['action']})
     return items
@@ -184,7 +216,7 @@ def risk_presentation(store,task_id,context):
          '当前残厚读current.parquet；不可用时保留状态，不以旧有效值补当前值。',mf,
          ['位置','标高m','当前时刻','当前状态','当前残厚mm','模型累计下降mm','热流变化kW/m²','报警日','当前原因','试算标记','errors'],
          '同一窗口、各自登记初态（M06）','核对各位置模型变化与具体执行状态')
-    timeline=[{'位置':f['位置'],'标高m':f['标高m'],**e} for f in r['facts'] for e in f['events']]
+    timeline=[{'位置':f['位置'],'标高m':f['标高m'],**e,'target_id':f['target_id']} for f in r['facts'] for e in f['events']]
     card('timeline','异常事件时段','异常算法',f'取得{len(timeline)}条异常事件。',
          '事件起始时刻与算法可用时刻分列。',timeline,['位置','标高m','start','end_exclusive','decision_at','notification_at','event_kind'],
          'M08原始事件区间','查看「事件开始」和「事件结束」对照各位置的异常时段，再看「判定时刻」与「通知时刻」。')
@@ -273,7 +305,7 @@ def risk_presentation(store,task_id,context):
                             evidence_ids=narrative['cause_analysis']['evidence_ids'])
     limits = dict.fromkeys(line for group in context.get('step_limitations', {}).values() for line in group)
     gaps.extend({'code':'scope','text':line} for line in limits)
-    answers = report_overview(r,it['pairs'],actions,factors,links)
+    answers = report_overview(r,it['pairs'],actions,factors,links,c)
     return {'intent':'risk_analysis','analysis_version':VERSION,'scope':{'furnace':parsed.get('furnace_number'),'tuyere':parsed.get('tuyere'),'elevation_m':parsed.get('elevation_m'),
             'time_range':bundle['time_range'],'requested_time_range':context.get('resolved_context',{}).get('time_range')},
             'conclusion':overview_text(answers,question),

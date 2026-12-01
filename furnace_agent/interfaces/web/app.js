@@ -388,7 +388,7 @@ function renderTask() {
   const hasFinalAnswer = ["completed", "partial"].includes(task.state) &&
     Boolean(result?.answer || result?.blocks?.length || task.presentation);
   notice(hasFinalAnswer ? "" : warnings.join("\n"), task.state === "failed");
-  renderStructuredResult();
+  const resultJumps = renderStructuredResult();
   $("chat-response").replaceChildren();
   const summary = result?.answer || (result?.blocks?.length ? result.blocks.map(b => {
     const view = ResultView.describe(b, task.request_context);
@@ -403,6 +403,14 @@ function renderTask() {
   renderFiles();
   if(["risk_analysis","circulation_erosion_risk"].includes(task.presentation?.intent)) {
     RiskView.render(task.presentation);
+  } else if (resultJumps.length) {
+    const links = element("div", "risk-row-links");
+    for (const {label, open} of resultJumps) {
+      const button = element("button", "text-button risk-inline-evidence", label + " ↗");
+      button.onclick = open;
+      links.append(button);
+    }
+    $("chat-response").append(links);
   }
   loadHistory().catch(error => notice(error.message, true));
   if (!adminView && task.state === "needs_input" && task.request_context?.clarifications?.length) showClarifications();
@@ -823,6 +831,18 @@ function resultTable(columns, rows, summary) {
 }
 
 function renderStructuredResult() {
+  const jumps = [];
+  function addJump(label, table, indexes = []) {
+    jumps.push({label, open: () => {
+      openDrawer("result-dialog");
+      if (table.wrap.parentElement.tagName === "DETAILS") table.wrap.parentElement.open = true;
+      const rows = table.wrap.querySelector("table").rows;
+      for (const row of table.wrap.querySelectorAll(".evidence-row-selected")) row.classList.remove("evidence-row-selected");
+      for (const index of indexes) rows[index+1].classList.add("evidence-row-selected");
+      const target = indexes.length ? rows[indexes[0]+1] : table.wrap;
+      target.scrollIntoView({block:"nearest",inline:"nearest"});
+    }});
+  }
   const direct=Boolean(task.request_context?.execution_plan?.length);
   const evidencePanel=document.querySelector(".evidence-panel");
   evidencePanel.hidden=false;
@@ -840,29 +860,64 @@ function renderStructuredResult() {
 
     if(v.scope) section.append(element("p","result-scope",v.scope));
     if(v.period) section.append(element("p","result-period",v.period));
-    for(const line of v.paragraphs) section.append(element("p","result-summary",line));
+    if (data.kind === "risk_assessment" && task.presentation?.answer_items?.length) {
+      const presentation = task.presentation;
+      const sharedParagraph = presentation.numbered ? null : element("p","result-summary");
+      if (sharedParagraph) section.append(sharedParagraph);
+      for (const [index,item] of presentation.answer_items.entries()) {
+        const paragraph = sharedParagraph || element("p","result-summary");
+        paragraph.append(document.createTextNode((sharedParagraph ? "" : (index+1)+"、")+item.text));
+        RiskView.appendEvidenceLinks(paragraph,item.evidence_links);
+        if (!sharedParagraph) section.append(paragraph);
+      }
+    } else {
+      for(const line of v.paragraphs) section.append(element("p","result-summary",line));
+    }
     if(v.cards.length){const cards=element("div","result-metrics");for(const [label,value] of v.cards){const card=element("div","result-metric");card.append(element("span","",label),element("strong","",value));cards.append(card);}section.append(cards);}
     if(v.notes.length){const notes=element("ul","result-notes");for(const line of v.notes)notes.append(element("li","",line));section.append(notes);}
     if(v.rows.length && v.columns.length) {
       const table=resultTable(v.columns,v.rows);
       if(block.type==="data_table") {
         section.append(table.wrap);
+        addJump("查看" + v.title, table);
         if(data.next_offset!==null && data.next_offset!==undefined){const button=element("button","text-button","加载下一页");let offset=data.next_offset;
           button.onclick=async()=>{button.disabled=true;try{const next=await api(`${taskBase(task.task_id)}/data?offset=${offset}`);table.appendRows(next.rows);offset=next.next_offset;button.hidden=offset===null;}catch(error){notice(error.message,true);}finally{button.disabled=false;}};section.append(button);}
       } else {
         const details=element("details","result-details");details.append(element("summary","",`查看逐小时明细（${v.rows.length}条）`),table.wrap);section.append(details);
+        const metric = data.metric === "d4" ? "D4_trial" : data.metric === "sidewall" ? "gradient_c_per_m" : null;
+        if (metric) {
+          const valid = v.rows.map((row,index) => ({row,index})).filter(({row}) =>
+            Number.isFinite(row[metric]) && (metric !== "D4_trial" || row.input_valid !== false));
+          if (valid.length) {
+            const sorted = [...valid].sort((a,b) => a.row[metric]-b.row[metric]);
+            const anchors = [sorted[0], sorted.at(-1)];
+            if (metric === "gradient_c_per_m") {
+              anchors.push([...valid].sort((a,b) => String(a.row.time).localeCompare(String(b.row.time))).at(-1));
+            }
+            addJump("查看" + v.title + "的数值依据", table, [...new Set(anchors.map(row => row.index))].sort((a,b) => a-b));
+          } else {
+            addJump("查看" + v.title + "的输入状态", table);
+          }
+        }
+
       }
     }
     for(const [key,rows] of Object.entries(data.artifacts||{})) {
       if(Array.isArray(rows) && rows.length && typeof rows[0]==="object" && rows[0]!==null) {
         const names={current:"当前残厚",thickness:"残厚与热流记录",daily:"日异常分数",hourly:"小时异常分数",events:"异常事件",candidates:"候选原因"};
-        const details=element("details","result-details");details.append(element("summary","",`查看${names[key]||key}（已返回${rows.length}条）`),resultTable(Object.keys(rows[0]).slice(0,8),rows).wrap);section.append(details);
+        const table = resultTable(Object.keys(rows[0]).slice(0,8),rows);
+        const details=element("details","result-details");
+        details.append(element("summary","",`查看${names[key]||key}（已返回${rows.length}条）`),table.wrap);
+        section.append(details);
+        if (["current","thickness","events","candidates"].includes(key)) addJump("查看" + names[key], table);
+
       }
     }
     section.append(resultDetails("查看原始结果与来源（JSON）",data));
     $("answer").append(section);
   }
   if(task.request_context) $("answer").append(resultDetails("查看问题解析与已确认条件",task.request_context));
+  return jumps;
 }
 
 function positionClarifications() {

@@ -1,5 +1,14 @@
 /* The risk layout is selected by the backend intent; other answer renderers remain intact. */
 window.RiskView = (() => {
+  function appendEvidenceLinks(host, links) {
+    for (const link of links || []) {
+      const button = element('button','text-button risk-inline-evidence',link.label+' ↗');
+      button.type = 'button';
+      button.onclick = () => openEvidence(link.card_id,null,link.where);
+      host.append(button);
+    }
+  }
+
   function render(value) {
     const host = $("chat-response"); host.replaceChildren();
     const scope=value.scope, place=[scope.furnace?`${scope.furnace}号高炉`:null,scope.tuyere?`${scope.tuyere}#风口`:null,scope.elevation_m?`标高${Number(scope.elevation_m).toFixed(3)} m`:null].filter(Boolean).join(" · ");
@@ -13,11 +22,7 @@ window.RiskView = (() => {
       for (const [index,item] of value.answer_items.entries()) {
         const paragraph = sharedParagraph || element('p','risk-conclusion');
         paragraph.append(document.createTextNode((sharedParagraph ? '' : (index + 1) + '、') + item.text));
-        if (item.evidence_label) {
-          const button = element('button','text-button risk-inline-evidence',item.evidence_label+' ↗');
-          button.onclick = () => openEvidence('association',null,item.row_index);
-          paragraph.append(button);
-        }
+        appendEvidenceLinks(paragraph,item.evidence_links);
         if(!sharedParagraph) answers.append(paragraph);
       }
       host.append(answers);
@@ -190,41 +195,52 @@ window.RiskView = (() => {
     });
     block.append(svg);return block;
   }
-  function renderCardBody(card, host, rowIndex=null) {
+  function renderCardBody(card, host, where=[]) {
     for(const series of card.series)host.append(chart(series));
     if(card.rows.length){
-      let offset=Math.min(200,card.rows.length);
-      const table=resultTable(card.columns,card.rows.slice(0,offset),card.supports);
+      const byField = selector => row => Object.entries(selector).every(([key,value]) => row[key] === value);
+      const filters = where.map(byField);
+      const selected = new Set(card.rows.filter(row => filters.some(match => match(row))));
+      const displayRows = selected.size
+        ? [...selected, ...card.rows.filter(row => !selected.has(row))]
+        : card.rows;
+      if (where.length && !selected.size) host.append(element('p','evidence-boundary','这张表里没有找到正文引用的记录。'));
+      let offset=Math.min(Math.max(200,selected.size),displayRows.length);
+      const table=resultTable(card.columns,displayRows.slice(0,offset),card.supports);
       const more=element('button','text-button','加载更多数据');
       const loadThrough=end=>{
         const limit=Math.min(end,card.rows.length);
-        if(limit>offset){table.appendRows(card.rows.slice(offset,limit));offset=limit;}
+        if(limit>offset){table.appendRows(displayRows.slice(offset,limit));offset=limit;}
         more.hidden=offset>=card.rows.length;
       };
       more.onclick=()=>loadThrough(offset+200);
       more.hidden=offset>=card.rows.length;
-      const highlight=index=>{
-        loadThrough(index+1);
-        const row=table.wrap.querySelector('table').rows[index+1];
-        table.wrap.querySelector('.evidence-row-selected')?.classList.remove('evidence-row-selected');
-        row.classList.add('evidence-row-selected');
-        row.scrollIntoView({block:'nearest',inline:'nearest'});
+      const highlight = indexes => {
+        if (!indexes.length) return;
+        loadThrough(indexes[indexes.length-1]+1);
+        const dataRows = table.wrap.querySelector('table').rows;
+        for (const row of table.wrap.querySelectorAll('.evidence-row-selected')) row.classList.remove('evidence-row-selected');
+        for (const index of indexes) dataRows[index+1].classList.add('evidence-row-selected');
+        dataRows[indexes[0]+1].scrollIntoView({block:'nearest',inline:'nearest'});
       };
       if(card.row_links?.length){
         const links=element('div','risk-row-links');
         for(const link of card.row_links){
           const button=element('button','text-button',link.label+' ↓');
-          button.onclick=()=>highlight(link.index);
+          button.onclick = () => {
+            const matches = link.where.map(byField);
+            highlight(displayRows.flatMap((row,index) => matches.some(match => match(row)) ? [index] : []));
+          };
           links.append(button);
         }
         host.append(links);
       }
       host.append(table.wrap,more,element('p','source-meta',`共 ${card.rows.length} 条记录。`));
-      if(card.row_links?.some(link=>link.index===rowIndex)) highlight(rowIndex);
+      highlight(Array.from({length:selected.size},(_,index)=>index));
     }
     if(card.source_refs.length)host.append(element('p','source-meta','结果引用：'+card.source_refs.filter(Boolean).join('、')));
   }
-  async function openEvidence(id, evidenceId=null, rowIndex=null) {
+  async function openEvidence(id, evidenceId=null, where=[]) {
     if(!task?.task_id)return;
     const taskId=task.task_id;openDrawer('source-dialog');const request=++sourceRequest;
     $('source-title').textContent='正在加载依据';$('source-meta').textContent='';$('source-content').replaceChildren();$('copy-source').disabled=true;
@@ -252,7 +268,7 @@ window.RiskView = (() => {
         daily.onclick=()=>openEvidence('aligned');
         host.append(daily);
       }
-      renderCardBody(card,host,rowIndex);
+      renderCardBody(card,host,where);
       currentSource=JSON.stringify(card,null,2);$('copy-source').disabled=false;
     }catch(error){if(request===sourceRequest)$('source-content').textContent=error.message;}
   }
@@ -284,5 +300,5 @@ window.RiskView = (() => {
     for(const card of value.cards){const b=element('button','file-entry',card.title+' ↗');b.onclick=()=>openEvidence(card.id);host.append(b);}
     currentSource=JSON.stringify(value.cards.map(c=>({id:c.id,title:c.title,source_type:c.source_type})),null,2);$('copy-source').disabled=false;
   }
-  return {render,openEvidence};
+  return {render,openEvidence,appendEvidenceLinks};
 })();
