@@ -61,6 +61,7 @@ class WikiRun:
         self.root = root.resolve()
         self.snapshots = {}
         self.coverage = {}
+        self.verified_documents = {}
         self.previous_result = None
         self.previous_output = None
         # Hash locally, without sending the source collection to either model.
@@ -264,6 +265,40 @@ class WikiRun:
             context["previous_output"] = self.previous_output
         return context
 
+    def repair_excerpts(self, errors):
+        """Supply bounded, complete source ranges from the same task snapshot."""
+        excerpts = []
+        remaining = 16000
+        for error in errors:
+            if not isinstance(error, dict) or error.get("code") != "citation_not_read":
+                continue
+            path = self.path(error["path"])
+            snapshot = self.snapshots.get(path)
+            if snapshot is None:
+                continue
+            version, lines = snapshot
+            try:
+                unchanged = hashlib.sha256(path.read_bytes()).hexdigest() == version
+            except OSError:
+                continue
+            if not unchanged:
+                continue
+            for start, end in error["missing_ranges"]:
+                if not 1 <= start <= end <= len(lines) or end - start >= 80:
+                    continue
+                content = "\n".join(f"{n}|{lines[n-1]}" for n in range(start, end + 1))
+                if len(content) > remaining:
+                    continue
+                excerpts.append({"path":path.relative_to(self.root).as_posix(), "version":version,
+                                 "start_line":start, "end_line":end, "content":content})
+                remaining -= len(content)
+        return excerpts
+
+    def observe_repair_excerpts(self, excerpts):
+        for excerpt in excerpts:
+            path = self.path(excerpt["path"])
+            self.coverage.setdefault(path,set()).update(range(excerpt["start_line"],excerpt["end_line"]+1))
+
     def observe(self, messages):
         for path, numbers in self.collect(messages).items():
             self.coverage.setdefault(path, set()).update(numbers)
@@ -274,7 +309,7 @@ class WikiRun:
         # Only real tool responses matching this task's immutable snapshot enter coverage.
         # Keep them across the single repair even if Hermes replaces its session transcript.
         self.observe(messages)
-        mapping, docs, errors, seen = {}, [], [], set()
+        mapping, docs, errors, seen = {}, {}, [], set()
         for citation in wire.citations:
             if citation.id in seen:
                 errors.append({"code": "duplicate_citation_id", "message": "citation ids must be unique",
@@ -287,15 +322,16 @@ class WikiRun:
             except CitationValidationError as error:
                 errors.extend(error.validation_errors)
                 continue
-            existing = next((d for d in docs if (d.source_ref,d.version,d.locator) ==
-                             (doc.source_ref,doc.version,doc.locator)), None)
-            if existing is None:
-                docs.append(doc)
-                existing = doc
+            key = (doc.source_ref, doc.version, doc.locator)
+            existing = self.verified_documents.setdefault(key, doc)
+            docs[existing.evidence_id] = existing
             routes = citation.retrieval_routes if brief.retrieval_mode == "combined" else [brief.retrieval_mode]
             existing.retrieval_routes = list(dict.fromkeys([*existing.retrieval_routes, *routes]))
             mapping[citation.id] = existing.evidence_id
         if errors:
+            # Preserve independently verified excerpts without publishing the invalid draft.
+            for doc in docs.values():
+                store.add_evidence(brief.task_id, "knowledge", doc)
             raise CitationValidationError.multiple(errors)
         result = AnalysisResult.model_validate(wire.model_dump(exclude={"citations"}))
 
@@ -309,7 +345,7 @@ class WikiRun:
             finding.evidence_ids = refs(finding.evidence_ids)
         if result.sensor_evidence_ids:
             raise ValueError("native Wiki mode has no sensor evidence tool binding")
-        for doc in docs:
+        for doc in docs.values():
             store.add_evidence(brief.task_id, "knowledge", doc)
         store.update(brief.task_id, wiki_citation_mapping=mapping)
         return result
