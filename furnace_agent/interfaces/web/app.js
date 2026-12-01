@@ -556,7 +556,23 @@ async function copy(text, button) {
 
 $("question-form").addEventListener("submit", submitQuestion);
 $("question").addEventListener("keydown", (event) => {
-  if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && $("submit-button").dataset.mode !== "running" && $("submit-button").dataset.mode !== "paused") $("question-form").requestSubmit();
+  // Enter may still belong to the IME even when isComposing has cleared.
+  if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+  if (event.altKey) {
+    event.preventDefault();
+    const input = event.currentTarget;
+    const {selectionStart, selectionEnd, maxLength} = input;
+    if (maxLength < 0 || input.value.length - (selectionEnd - selectionStart) < maxLength) {
+      input.setRangeText("\n", selectionStart, selectionEnd, "end");
+    }
+    return;
+  }
+  if (event.shiftKey && !event.ctrlKey && !event.metaKey) return;
+  event.preventDefault();
+  const submit = $("submit-button");
+  if (!event.repeat && !submit.disabled && submit.dataset.mode === "send") {
+    $("question-form").requestSubmit();
+  }
 });
 document.addEventListener("click", (event) => {
   const close = event.target.closest("[data-close]");
