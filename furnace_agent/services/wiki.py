@@ -56,6 +56,13 @@ class WikiResult(AnalysisResult):
     citations: list[FileCitation] = Field(default_factory=list)
 
 
+SENTENCE_CITATIONS = (
+    "在每个由原文支持的句子末尾紧跟对应引用，格式如“有原文支持的结论。[source_1][source_2]”。"
+    "编号必须与citations中的id一致，只引用实际支持该句的原文。"
+    "没有原文依据的句子不加编号，推断须明确标明。不要用段末或文末的统一文献清单替代逐句引用。"
+)
+
+
 class WikiRun:
     def __init__(self, root: Path):
         self.root = root.resolve()
@@ -118,7 +125,7 @@ class WikiRun:
             "concepts/、comparisons/、index.md、SCHEMA.md都是导航或综合材料，禁止放入citations。"
             "阅读主题页后，沿其sources或正文引用找到raw/text论文，再实际read_file核对后引用。"
             "knowledge_evidence_ids及各结论的evidence_ids使用这些id，不生成服务证据编号。"
-            "在answer的关键事实、数值和案例后紧跟对应的[source_1]等引用编号，并与citations中的id一致。"
+            + SENTENCE_CITATIONS +
             "answer必须包含完整解释、适用条件、争议和限制，不能只给摘要或用结构化条目代替正文。"
             "只有目录或主题页而未读原文时completion为partial，citations及证据id列表为空，相关判断标记为unverified并说明限制。"
             "仅读取与你的问题有关的段落，禁止为满足输出格式遍历全部论文。"
@@ -152,7 +159,7 @@ class WikiRun:
             "每条引用在citations提供唯一source_1等id、raw/text相对路径、start_line、end_line；"
             "knowledge_evidence_ids及各结论evidence_ids使用这些source_N，不生成服务证据编号。"
             "候选索引、图路径和预览不能加入citations，也不能替代真实read_file读取记录。"
-            "answer包含完整解释、适用条件、争议和限制。在关键事实、数值和案例后紧跟对应的[source_1]等引用编号，并与citations中的id一致。"
+            "answer包含完整解释、适用条件、争议和限制。" + SENTENCE_CITATIONS +
             "区分作者假说、模型结果、现场观察与综合推断，不把用户或外层假设当事实；不编造来源、数值或读取记录。"
             "原文不足则completion为partial，未核实判断标unverified并说明限制，不把无依据结论伪装为已核实。"
             "严格只返回符合下列schema的一份完整JSON，不输出内部推理：\n" +
@@ -328,6 +335,17 @@ class WikiRun:
             routes = citation.retrieval_routes if brief.retrieval_mode == "combined" else [brief.retrieval_mode]
             existing.retrieval_routes = list(dict.fromkeys([*existing.retrieval_routes, *routes]))
             mapping[citation.id] = existing.evidence_id
+        if not errors and brief.intent == "knowledge_qa":
+            inline_ids = list(dict.fromkeys(re.findall(r"\[(source_[1-9]\d*)\]", wire.answer)))
+            unknown_ids = [ref for ref in inline_ids if ref not in mapping]
+            if unknown_ids:
+                errors.append({"code": "unknown_inline_citations", "message": "inline citation is unverified", "unknown_ids": unknown_ids,
+                               "action": "将正文中这些编号替换为确实支持对应句子的已核验引用。没有对应原文时删除编号。"})
+            elif wire.completion == "completed" and mapping and not inline_ids:
+                errors.append({"code": "missing_inline_citations", "message": "verified citations are missing from the answer",
+                               "action": "把支持正文每条结论的已核验引用编号放到对应句末。没有引用依据的句子保持无编号。"})
+            else:
+                wire.knowledge_evidence_ids = list(dict.fromkeys([*wire.knowledge_evidence_ids, *inline_ids]))
         if errors:
             # Preserve independently verified excerpts without publishing the invalid draft.
             for doc in docs.values():

@@ -193,23 +193,6 @@ function inline(node, text, linkEvidence = true) {
   node.append(document.createTextNode(text.slice(previous)));
 }
 
-function appendAnswerSources(host, result) {
-  const selected = new Set(result?.knowledge_evidence_ids || []);
-  const sources = knowledgeEvidence().filter(item => item.verified_full_text && selected.has(item.evidence_id));
-  if (!sources.length) return;
-  const section = element("section", "risk-reports");
-  const list = element("ul");
-  for (const source of sources) {
-    const range = /^lines:(\d+)-(\d+)$/.exec(source.locator || "");
-    const location = range ? "第 " + range[1] + "–" + range[2] + " 行" : source.locator;
-    const row = element("li");
-    row.append(reference(source.evidence_id, [source.title, location].filter(Boolean).join(" · ")));
-    list.append(row);
-  }
-  section.append(element("h3", "", "参考原文"), list);
-  host.append(section);
-}
-
 function markdown(container, text, linkEvidence = true) {
   const lines = text.replaceAll("\r", "").split("\n");
   let i = 0;
@@ -289,6 +272,8 @@ function validationMessage(error) {
     citation_not_original: "引用了Wiki整理页，需要回读raw/text下的论文原文",
     invalid_citation: wikiSummary ? "引用了Wiki整理页，需要回读raw/text下的论文原文" : "引用文件不属于本次可核验的论文原文，或引用路径无效",
     duplicate_citation_id: "引用编号重复",
+    missing_inline_citations: "正文未在对应句末标注已核验的引用",
+    unknown_inline_citations: "正文引用编号没有对应的已核验原文",
     citation_not_read: "引用行段没有被完整读取",
     source_version_changed: "原文在本次执行期间发生变化",
     invalid_citation_range: "引用行号超出原文范围",
@@ -437,7 +422,6 @@ function renderTask() {
     }
     $("chat-response").append(links);
   }
-  if (task.brief?.intent === "knowledge_qa") appendAnswerSources($("chat-response"), result);
   loadHistory().catch(error => notice(error.message, true));
   if (!adminView && task.state === "needs_input" && task.request_context?.clarifications?.length) showClarifications();
 }
