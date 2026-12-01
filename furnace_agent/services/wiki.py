@@ -118,7 +118,7 @@ class WikiRun:
             "concepts/、comparisons/、index.md、SCHEMA.md都是导航或综合材料，禁止放入citations。"
             "阅读主题页后，沿其sources或正文引用找到raw/text论文，再实际read_file核对后引用。"
             "knowledge_evidence_ids及各结论的evidence_ids使用这些id，不生成服务证据编号。"
-            "answer中同时保留可读的来源路径和章节或行号。"
+            "在answer的关键事实、数值和案例后紧跟对应的[source_1]等引用编号，并与citations中的id一致。"
             "answer必须包含完整解释、适用条件、争议和限制，不能只给摘要或用结构化条目代替正文。"
             "只有目录或主题页而未读原文时completion为partial，citations及证据id列表为空，相关判断标记为unverified并说明限制。"
             "仅读取与你的问题有关的段落，禁止为满足输出格式遍历全部论文。"
@@ -152,7 +152,7 @@ class WikiRun:
             "每条引用在citations提供唯一source_1等id、raw/text相对路径、start_line、end_line；"
             "knowledge_evidence_ids及各结论evidence_ids使用这些source_N，不生成服务证据编号。"
             "候选索引、图路径和预览不能加入citations，也不能替代真实read_file读取记录。"
-            "answer包含完整解释、适用条件、争议和限制，并给出可读来源路径及章节或行号。"
+            "answer包含完整解释、适用条件、争议和限制。在关键事实、数值和案例后紧跟对应的[source_1]等引用编号，并与citations中的id一致。"
             "区分作者假说、模型结果、现场观察与综合推断，不把用户或外层假设当事实；不编造来源、数值或读取记录。"
             "原文不足则completion为partial，未核实判断标unverified并说明限制，不把无依据结论伪装为已核实。"
             "严格只返回符合下列schema的一份完整JSON，不输出内部推理：\n" +

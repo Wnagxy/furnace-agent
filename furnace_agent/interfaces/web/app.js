@@ -157,6 +157,10 @@ function reference(id, label = null) {
 
 function sourceForLink(target) {
   const normalized = target.replaceAll("\\", "/");
+  if (/^source_[1-9]\d*$/.test(normalized)) {
+    const id = task?.wiki_citation_mapping?.[normalized];
+    return knowledgeEvidence().find(e => e.evidence_id === id && e.verified_full_text);
+  }
   return knowledgeEvidence().find((e) => /^E\d+$/.test(e.evidence_id) ?
     new RegExp("\\b" + e.evidence_id + "\\b").test(normalized) :
     (normalized.includes(e.evidence_id) || (e.source_ref && normalized.includes(e.source_ref))));
@@ -164,13 +168,17 @@ function sourceForLink(target) {
 
 // Only construct safe DOM nodes. Model HTML is always displayed as text.
 function inline(node, text, linkEvidence = true) {
-  const pattern = /(\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|\[(E\d{3,})\])/g;
+  const pattern = /(\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|\[(E\d{3,}|source_[1-9]\d*)\])/g;
   let previous = 0;
   for (const match of text.matchAll(pattern)) {
     node.append(document.createTextNode(text.slice(previous, match.index)));
     if (match[2]) { const strong = element("strong"); inline(strong, match[2], linkEvidence); node.append(strong); }
     else if (match[3]) node.append(element("code", "", match[3]));
-    else if (match[6]) node.append(linkEvidence ? reference(match[6], "[" + match[6] + "]") : document.createTextNode(match[0]));
+    else if (match[6]) {
+      const evidence = linkEvidence && sourceForLink(match[6]);
+      const label = match[6].startsWith("E") ? match[0] : null;
+      node.append(evidence ? reference(evidence.evidence_id, label) : document.createTextNode(match[0]));
+    }
     else {
       const evidence = linkEvidence && sourceForLink(match[5]);
       if (evidence) {
@@ -183,6 +191,23 @@ function inline(node, text, linkEvidence = true) {
     previous = match.index + match[0].length;
   }
   node.append(document.createTextNode(text.slice(previous)));
+}
+
+function appendAnswerSources(host, result) {
+  const selected = new Set(result?.knowledge_evidence_ids || []);
+  const sources = knowledgeEvidence().filter(item => item.verified_full_text && selected.has(item.evidence_id));
+  if (!sources.length) return;
+  const section = element("section", "risk-reports");
+  const list = element("ul");
+  for (const source of sources) {
+    const range = /^lines:(\d+)-(\d+)$/.exec(source.locator || "");
+    const location = range ? "第 " + range[1] + "–" + range[2] + " 行" : source.locator;
+    const row = element("li");
+    row.append(reference(source.evidence_id, [source.title, location].filter(Boolean).join(" · ")));
+    list.append(row);
+  }
+  section.append(element("h3", "", "参考原文"), list);
+  host.append(section);
 }
 
 function markdown(container, text, linkEvidence = true) {
@@ -412,6 +437,7 @@ function renderTask() {
     }
     $("chat-response").append(links);
   }
+  if (task.brief?.intent === "knowledge_qa") appendAnswerSources($("chat-response"), result);
   loadHistory().catch(error => notice(error.message, true));
   if (!adminView && task.state === "needs_input" && task.request_context?.clarifications?.length) showClarifications();
 }
