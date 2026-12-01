@@ -237,7 +237,7 @@ class HermesAdapter:
                             result = AnalysisResult.model_validate(parse_inner_result(body.get("output")))
                         if state == "incomplete":
                             result.completion = "partial"
-                            result.limitations.append("Hermes execution incomplete")
+                            result.limitations.append("内层模型未完成本次执行")
                         self.store.update(brief.task_id, inner_previous_result=result)
                         return result
                     if state in ("failed", "cancelled", "interrupted", "unknown"):

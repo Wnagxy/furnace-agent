@@ -3,7 +3,8 @@
 const $ = (id) => document.getElementById(id);
 const TERMINAL = new Set(["completed", "partial", "failed", "cancelled", "needs_input"]);
 const STAGES = ["accepted", "outer", "hwp_retrieval", "executing", "inner", "validating", "outer_review", "risk_narrative", "finished"];
-const STAGE_LABELS = {executing: "正在查询数据或调用计算程序",accepted: "问题已提交，等待处理", outer: "外层正在整理问题与工作指导", inner: "Hermes 正在检索资料、阅读原文并分析", validating: "正在核验引用与读取记录", outer_review: "外层正在复核回答完整性与证据边界", finished: "回答已完成"};
+const STAGE_LABELS = {executing: "正在查询数据或调用计算程序",accepted: "问题已提交，等待处理", outer: "外层正在整理问题与工作指导", inner: "内层模型正在检索资料、阅读原文并分析", validating: "正在核验引用与读取记录", outer_review: "外层正在复核回答完整性与证据边界", finished: "回答已完成"};
+const EXECUTION_ERROR_LABELS = {hermes_not_configured: "内层模型尚未配置", hermes_http_error: "内层模型服务请求失败"};
 const STATE_LABELS = {completed: "回答已完成", partial: "已返回部分结果，请查看限制说明", failed: "任务未能完成", cancelled: "任务已取消", needs_input: "需要补充信息"};
 const COMPOSER = {send:["发送","i-arrow"],creating:["正在创建聊天","i-creating"],
   running:["暂停分析","i-pause-analysis"],paused:["继续分析","i-resume-analysis"]};
@@ -129,7 +130,7 @@ function updateProgress(value) {
     $("progress-title").textContent = value.remote_wait_reason;
   }
   if (!terminal && stage === "inner" && value.inner_attempt > 1) {
-    $("progress-title").textContent = (value.inner_phase === "semantic_revision" ? "Hermes 正在按外层意见定点修改" : "Hermes 正在补读或修正引用") + "（第 " + value.inner_attempt + " 次执行）";
+    $("progress-title").textContent = (value.inner_phase === "semantic_revision" ? "内层模型正在按外层意见定点修改" : "内层模型正在补读或修正引用") + "（第 " + value.inner_attempt + " 次执行）";
   }
   $("progress").classList.toggle("done", terminal);
   $("progress").classList.toggle("paused", value.state === "paused");
@@ -390,7 +391,7 @@ function renderTask() {
       : "外层模型调用未成功，本次使用备用解析。";
     warnings.push(reason);
   }
-  if (task.error) warnings.push("执行信息：" + (task.error.code || task.error.message || "未知错误"));
+  if (task.error) warnings.push("执行信息：" + (EXECUTION_ERROR_LABELS[task.error.code] || task.error.code || task.error.message || "未知错误"));
   if (task.error) {
     const errors = task.error.details?.validation_errors || task.validation_errors || [];
     errors.forEach((error) => warnings.push("具体原因：" + validationMessage(error)));
