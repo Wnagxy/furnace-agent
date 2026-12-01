@@ -7,7 +7,7 @@
   <title>炉知 · 高炉知识工作台</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%23264f45'/%3E%3Cpath d='M14 10h12v7l4 12H10l4-12z' fill='none' stroke='%23f4eddb' stroke-width='2'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/assets/style.css?v=20261115-intents1">
-  <link rel="stylesheet" href="/assets/chat.css?v=20261129-risk-evidence">
+  <link rel="stylesheet" href="/assets/chat.css?v=20261201-composer-layout">
   <link rel="stylesheet" href="/assets/vendor/katex/katex.min.css">
   <script src="/assets/vendor/marked/marked.umd.js" defer></script>
   <script src="/assets/vendor/dompurify/purify.min.js" defer></script>
@@ -59,9 +59,15 @@
       </div>
       <form id="question-form" class="question-card">
         <label for="question" class="sr-only">提问</label>
-        <div class="retrieval-picker"><label for="retrieval-mode">检索方式</label><select id="retrieval-mode" name="retrieval_mode"><option value="combined">综合检索</option><option value="wiki">Wiki 搜索</option><option value="hwp">HWP 搜索</option></select><span id="retrieval-hint">HWP 优先，Wiki 按需补充</span></div>
         <textarea id="question" name="question" rows="2" maxlength="16000" required placeholder="输入问题" aria-describedby="question-shortcuts"></textarea>
-        <div class="composer-footer"><span id="question-shortcuts">Enter 发送 · Alt+Enter 换行</span><div class="composer-actions"><button id="cancel-button" class="text-button" type="button" hidden>取消任务</button><button id="submit-button" class="primary-button" type="submit" aria-label="发送" title="发送"><svg aria-hidden="true"><use href="#i-arrow"/></svg></button></div></div>
+        <div class="composer-footer">
+          <div class="retrieval-picker"><label for="retrieval-mode">检索方式</label><select id="retrieval-mode" name="retrieval_mode"><option value="combined">综合检索</option><option value="wiki">Wiki 搜索</option><option value="hwp">HWP 搜索</option></select><span id="retrieval-hint">HWP 优先，Wiki 按需补充</span></div>
+          <div class="composer-actions">
+            <button id="cancel-button" class="text-button" type="button" hidden>取消任务</button>
+            <span id="question-shortcuts">Enter 发送 · Alt+Enter 换行</span>
+            <button id="submit-button" class="primary-button" type="submit" aria-label="发送" title="发送"><svg aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          </div>
+        </div>
       </form>
     </main>
   </div>
