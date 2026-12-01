@@ -157,6 +157,8 @@ class OuterOrchestrator:
             from .wiki_context import navigation_index
             context["wiki_index"] = navigation_index(self.settings.wiki_path)
             context["knowledge_note"] = "此目录仅供理解需求，不是已经阅读或验证的原文证据。"
+        elif request.retrieval_mode == "combined":
+            context["knowledge_note"] = "先用HWP定位原文，按用户各项问题通过Wiki补充缺失资料。"
         elif request.retrieval_mode == "hwp":
             context["knowledge_note"] = "本任务仅使用HWP检索原文，不使用Wiki主题页或llm-wiki；候选原因不是完整知识范围，不限制背景、其他机理和改善资料的检索。"
         prompt = ("你是外层任务整理模型。对高炉专业问题只整理、不直接回答、不计算。"

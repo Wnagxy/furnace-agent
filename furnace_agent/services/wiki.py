@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, model_validator
 
@@ -38,6 +39,7 @@ def line_ranges(numbers):
 
 
 class FileCitation(Contract):
+    retrieval_routes: list[Literal["hwp","wiki"]] = Field(default_factory=list, description="实际帮助定位该原文的检索途径")
     id: str = Field(pattern=r"^source_[1-9][0-9]*$")
     path: str = Field(description="论文原文路径，以raw/text/开头；concepts/、comparisons/、index.md等Wiki整理页不能作为原文证据。")
     start_line: int = Field(ge=1)
@@ -96,7 +98,7 @@ class WikiRun:
         }
 
     def instructions(self, brief):
-        if brief.retrieval_mode == "hwp":
+        if brief.retrieval_mode in ("hwp","combined"):
             return self.hwp_instructions(brief)
         text = self.domain_instructions(brief)
         text += (
@@ -124,9 +126,14 @@ class WikiRun:
         return text
 
     def hwp_instructions(self, brief):
+        route = ("先按原问题用HWP候选定位并回读论文，逐小问检查覆盖。已有证据充分即可作答。"
+                 "对未覆盖、术语歧义、互相冲突的小问，或HWP不可用时，使用wiki_context导航索引，"
+                 "查concepts/或comparisons/并沿来源定位raw/text。仅在发现有用新词时追加一次HWP查询。"
+                 "同一段落只读一次，合并各途径的原文证据，按实际定位过程填写citations.retrieval_routes。"
+                 if brief.retrieval_mode == "combined" else
+                 "本任务只使用HWP候选和论文原文，不读取Wiki主题页和比较页。")
         return (
-            "你是内层Hermes，按TaskBrief负责完整分析并回答。本任务retrieval_mode=hwp，只使用HWP候选和论文原文，"
-            "不加载llm-wiki，不读取index.md、concepts/、comparisons/、notes/或Wiki日志，不自动切换Wiki。"
+            "你是内层Hermes，按TaskBrief负责完整分析并回答。" + route +
             "仅使用实际可用的read_file、search_files，以及已注册的项目search_hwp工具（MCP名称可能有前缀）；"
             "不调用写入、代码、终端、网络或委派工具。"
             "知识库原文根目录：" + self.root.as_posix() + ". "
@@ -280,8 +287,14 @@ class WikiRun:
             except CitationValidationError as error:
                 errors.extend(error.validation_errors)
                 continue
-            mapping[citation.id] = doc.evidence_id
-            docs.append(doc)
+            existing = next((d for d in docs if (d.source_ref,d.version,d.locator) ==
+                             (doc.source_ref,doc.version,doc.locator)), None)
+            if existing is None:
+                docs.append(doc)
+                existing = doc
+            routes = citation.retrieval_routes if brief.retrieval_mode == "combined" else [brief.retrieval_mode]
+            existing.retrieval_routes = list(dict.fromkeys([*existing.retrieval_routes, *routes]))
+            mapping[citation.id] = existing.evidence_id
         if errors:
             raise CitationValidationError.multiple(errors)
         result = AnalysisResult.model_validate(wire.model_dump(exclude={"citations"}))
@@ -289,7 +302,7 @@ class WikiRun:
         def refs(values):
             if any(ref not in mapping for ref in values):
                 raise ValueError("result cites an unknown native file citation")
-            return [mapping[ref] for ref in values]
+            return list(dict.fromkeys(mapping[ref] for ref in values))
 
         result.knowledge_evidence_ids = refs(result.knowledge_evidence_ids)
         for finding in [*result.observations, *result.hypotheses, *result.recommendations]:

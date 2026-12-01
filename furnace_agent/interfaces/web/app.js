@@ -13,7 +13,7 @@ STAGE_LABELS.risk_narrative = "正在综合分析并核对回答依据";
 STAGE_LABELS.waiting_remote = "等待算法结果，完成后自动继续分析";
 STATE_LABELS.waiting_remote = "等待算法结果";
 STAGE_LABELS.hwp_retrieval = "HWP 正在检索图谱与原文索引";
-const RETRIEVAL_LABELS = {wiki: "Wiki 搜索", hwp: "HWP 搜索"};
+const RETRIEVAL_LABELS = {combined: "综合检索", wiki: "Wiki 搜索", hwp: "HWP 搜索"};
 let currentUser = null;
 let csrfToken = "";
 let adminView = null;
@@ -121,7 +121,7 @@ function setBusy(value) {
 
 function updateProgress(value) {
   $("progress").hidden = false;
-  $("hwp-progress-step").hidden = (value.brief?.retrieval_mode || value.retrieval_mode || $("retrieval-mode").value) !== "hwp";
+  $("hwp-progress-step").hidden = (value.brief?.retrieval_mode || value.retrieval_mode || $("retrieval-mode").value) === "wiki";
   const terminal = TERMINAL.has(value.state);
   const stage = value.state === "completed" ? "finished" : (value.stage || "accepted");
   $("progress-title").textContent = terminal ? STATE_LABELS[value.state] : (STAGE_LABELS[stage] || "正在处理任务");
@@ -136,7 +136,7 @@ function updateProgress(value) {
   const direct = value.request_context?.execution_plan?.length > 0;
   const index = STAGES.indexOf(stage);
   for (const item of $("progress-steps").children) {
-    item.hidden = direct ? !["accepted","outer","executing","finished"].includes(item.dataset.stage) : item.dataset.stage === "executing" || (item.dataset.stage === "hwp_retrieval" && value.brief?.retrieval_mode !== "hwp");
+    item.hidden = direct ? !["accepted","outer","executing","finished"].includes(item.dataset.stage) : item.dataset.stage === "executing" || (item.dataset.stage === "hwp_retrieval" && value.brief?.retrieval_mode === "wiki");
     const at = STAGES.indexOf(item.dataset.stage);
     item.className = at < index ? "passed" : at === index ? "current" : "";
   }
@@ -512,7 +512,7 @@ async function showEvidence(id) {
     if (!value) throw new Error("原文证据不存在。");
     if (!dialog.open || request !== sourceRequest) return;
     $("source-title").textContent = value.title;
-    $("source-meta").textContent = value.source_ref + " · " + value.locator + " · " + (value.verified_full_text ? "读取与版本已核验" : "未完成读取核验") + " · 版本 " + value.version;
+    $("source-meta").textContent = value.source_ref + " · " + value.locator + " · " + (value.verified_full_text ? "读取与版本已核验" : "未完成读取核验") + (value.retrieval_routes?.length ? " · 检索途径 " + value.retrieval_routes.map(r=>r.toUpperCase()).join(" / ") : "") + " · 版本 " + value.version;
     currentSource = value.content;
     currentSourceLocator = value.locator || "";
     renderSourceView();
@@ -787,10 +787,10 @@ async function openLinkedTask() {
 }
 function updateRetrievalHint() {
   const mode = $("retrieval-mode").value;
-  $("retrieval-hint").textContent = mode === "hwp" ? "通过图谱与语义检索定位论文原文" : "通过主题知识定位论文原文";
+  $("retrieval-hint").textContent = mode === "combined" ? "HWP 优先，Wiki 按需补充" : mode === "hwp" ? "通过图谱与语义检索定位论文原文" : "通过主题知识定位论文原文";
   sessionStorage.setItem("furnace-retrieval-mode", mode);
 }
-$("retrieval-mode").value = sessionStorage.getItem("furnace-retrieval-mode") === "hwp" ? "hwp" : "wiki";
+$("retrieval-mode").value = "combined";
 $("retrieval-mode").addEventListener("change", updateRetrievalHint);
 updateRetrievalHint();
 
@@ -965,6 +965,7 @@ $("open-result").onclick = () => openDrawer("result-dialog");
 $("resume-clarification").onclick = () => task?.retry_remote ? controlTask("resume") : showClarifications();
 function clearChatLink() { if (location.search) history.replaceState(null, "", location.pathname); }
 function resetChat() {
+  $("retrieval-mode").value = "combined"; updateRetrievalHint();
   viewEpoch++; stopTimers(); closeDrawers(); $("clarification-dialog").close();
   composing = changingTask = false; transcriptFor = null;
   $("prior-turns").replaceChildren(); $("prior-turns").hidden = true;

@@ -49,7 +49,7 @@ def synthesize_risk(store, task_id, context):
     pairs = interpretation['pairs']
     factors = requested_factors(context.get('original_question', ''))
     answers = report_overview(report, pairs, interpretation['actions'], factors, factor_links(pairs, factors))
-    report['summary'] = overview_text(answers)
+    report['summary'] = overview_text(answers, context.get('original_question', ''))
     return {'kind':'risk_assessment','analysis_version':report['version'],'summary':report['summary'],
             'rows':[{k:v for k,v in f.items() if k not in ('history','daily')} for f in report['facts']],
             'next_actions':([a['text'] for a in generated['answer']['actions']] if generated and generated.get('status')=='completed'

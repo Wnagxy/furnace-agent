@@ -14,8 +14,8 @@
   <script src="/assets/vendor/katex/katex.min.js" defer></script>
   <script src="/assets/source-reader.js" defer></script>
   <script src="/assets/result-view.js?v=20261129-risk-reader" defer></script>
-  <script src="/assets/risk-view.js?v=20261201-numbered" defer></script>
-  <script src="/assets/app.js?v=20261129-risk-reader" defer></script>
+  <script src="/assets/risk-view.js?v=20261201-format" defer></script>
+  <script src="/assets/app.js?v=20261201-combined" defer></script>
 </head>
 <body>
   <svg class="svg-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -59,7 +59,7 @@
       </div>
       <form id="question-form" class="question-card">
         <label for="question" class="sr-only">提问</label>
-        <div class="retrieval-picker"><label for="retrieval-mode">检索方式</label><select id="retrieval-mode" name="retrieval_mode"><option value="wiki">Wiki 搜索</option><option value="hwp">HWP 搜索</option></select><span id="retrieval-hint">通过主题知识定位论文原文</span></div>
+        <div class="retrieval-picker"><label for="retrieval-mode">检索方式</label><select id="retrieval-mode" name="retrieval_mode"><option value="combined">综合检索</option><option value="wiki">Wiki 搜索</option><option value="hwp">HWP 搜索</option></select><span id="retrieval-hint">HWP 优先，Wiki 按需补充</span></div>
         <textarea id="question" name="question" rows="2" maxlength="16000" required placeholder="输入问题"></textarea>
         <div class="composer-footer"><span></span><div class="composer-actions"><button id="cancel-button" class="text-button" type="button" hidden>取消任务</button><button id="submit-button" class="primary-button" type="submit" aria-label="发送" title="发送"><svg aria-hidden="true"><use href="#i-arrow"/></svg></button></div></div>
       </form>

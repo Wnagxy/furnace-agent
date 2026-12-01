@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--question")
-    parser.add_argument("--retrieval-mode", choices=("wiki", "hwp"), default="wiki")
+    parser.add_argument("--retrieval-mode", choices=("combined", "wiki", "hwp"), default="combined")
     parser.add_argument("--credentials", type=Path, default=ROOT / "var/dual-layer-client.json")
     args = parser.parse_args()
     credentials = json.loads(args.credentials.read_text(encoding="utf-8"))

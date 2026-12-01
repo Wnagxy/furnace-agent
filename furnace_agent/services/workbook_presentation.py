@@ -1,5 +1,6 @@
 """A1/A2 reader, selected only for the circulation/erosion intent."""
 from datetime import datetime
+import re
 
 from .analysis_flow import is_risk_question
 from .analysis_report import compose, finite, fmt, rows, VERSION
@@ -80,7 +81,17 @@ def report_overview(report, pairs, actions, factors, row_links):
     return items
 
 
-def overview_text(items):
+def multiple_questions(question):
+    # Count independently phrased requests, including comma-linked subquestions.
+    parts = re.split(r'[？?。；;！!\n]+|[，,、]\s*(?=(?:并|以及|同时|再)?(?:请|是否|有无|有没有|能否|为什么|如何|怎么|哪些|下一步|解释|比较|说明))', question)
+    asks = r'请|分析|判断|评估|解释|说明|比较|核查什么|是否|为何|为什么|如何|怎么|哪些|什么|多少|有没有|能否|有无|吗'
+    return sum(bool(re.search(asks, part)) for part in parts) > 1
+
+
+def overview_text(items, question):
+    if not multiple_questions(question):
+        return ''.join(item['text'] for item in items)
+
     return '\n\n'.join(f"{index}、{item['text']}" for index, item in enumerate(items, 1))
 
 
@@ -265,7 +276,8 @@ def risk_presentation(store,task_id,context):
     answers = report_overview(r,it['pairs'],actions,factors,links)
     return {'intent':'risk_analysis','analysis_version':VERSION,'scope':{'furnace':parsed.get('furnace_number'),'tuyere':parsed.get('tuyere'),'elevation_m':parsed.get('elevation_m'),
             'time_range':bundle['time_range'],'requested_time_range':context.get('resolved_context',{}).get('time_range')},
-            'conclusion':overview_text(answers),
+            'conclusion':overview_text(answers,question),
+            'numbered':multiple_questions(question),
             'answer_items':answers,
             'narrative':narrative,'answer_origin':'model' if narrative else 'program_facts',
             'task_id':task_id,

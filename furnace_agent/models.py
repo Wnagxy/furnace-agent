@@ -134,7 +134,7 @@ class ParsedQuestion(Contract):
 
 class AnalysisRequest(Contract):
     question: str = Field(min_length=1, max_length=16000)
-    retrieval_mode: Literal["wiki", "hwp"] = "wiki"
+    retrieval_mode: Literal["combined", "wiki", "hwp"] = "combined"
     session_id: str | None = None
     parent_task_id: str | None = None
     previous_turn_id: str | None = None
@@ -183,6 +183,7 @@ class KnowledgeEvidence(Contract):
     applicability: list[str] = Field(default_factory=list)
     effective_at: AwareDatetime | None = None
     read_at: AwareDatetime = Field(default_factory=utcnow)
+    retrieval_routes: list[Literal["hwp", "wiki"]] = Field(default_factory=list)
     verified_full_text: bool = False
     rule_state: Literal["reference", "draft", "active"] = "reference"
 
@@ -194,7 +195,7 @@ class TaskBrief(Contract):
     session_id: str
     original_question: str
     normalized_question: str
-    retrieval_mode: Literal["wiki", "hwp"] = "wiki"
+    retrieval_mode: Literal["combined", "wiki", "hwp"] = "combined"
     intent: Intent
     furnace_id: str | None = None
     time_range: TimeRange | None = None

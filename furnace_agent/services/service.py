@@ -202,12 +202,19 @@ class Manager:
             result = AnalysisResult(answer="需要补充信息后才能分析。", follow_up_questions=brief.missing_information, completion="needs_input")
             self.store.update(task_id, "needs_input", result=result, elapsed_seconds=time.monotonic() - start)
             return
-        if brief.retrieval_mode == "hwp":
+        if brief.retrieval_mode == "hwp" or (brief.retrieval_mode == "combined" and self.settings.wiki_path):
             if not self.settings.wiki_path:
                 raise ValueError("HWP需要配置共享原文根目录 BF_WIKI_PATH")
-            self.store.update(task_id, stage="hwp_retrieval", retrieval_mode="hwp")
+            self.store.update(task_id, stage="hwp_retrieval", retrieval_mode=brief.retrieval_mode)
             retrieval_start = time.monotonic()
-            hits = await asyncio.to_thread(self.hwp.task_candidates, task_id, brief.normalized_question)
+            from ..integrations.hwp_retrieval import HWPUnavailable
+            try:
+                query = brief.original_question if brief.retrieval_mode == "combined" else brief.normalized_question
+                hits = await asyncio.to_thread(self.hwp.task_candidates, task_id, query)
+            except HWPUnavailable:
+                if brief.retrieval_mode != "combined":
+                    raise
+                hits = {"status":"unavailable", "items":[], "note":"HWP暂不可用，请通过Wiki导航查找并回读原文。"}
             brief.pre_retrieval = hits
             self.store.update(task_id, brief=brief, hwp_seconds=time.monotonic() - retrieval_start,
                               retrieval={k: v for k, v in hits.items() if k != "items"})

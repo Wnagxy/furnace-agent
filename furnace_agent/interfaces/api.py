@@ -104,7 +104,7 @@ def create_app(settings: Settings | None = None, manager: Manager | None = None)
                 "outer_model": settings.outer_model,
                   "outer_review_timeout_seconds": settings.outer_review_timeout,
                 "knowledge_mode": "native_wiki" if settings.wiki_path else "http",
-                "retrieval_modes": ["wiki", "hwp"],
+                "retrieval_modes": ["combined", "wiki", "hwp"],
                 "hwp_graph_configured": settings.hwp_graph_path.is_file(),
                 "wiki_configured": bool(settings.wiki_path and (settings.wiki_path / "index.md").is_file()),
                 "sensor_configured": bool(manager.tools.sensor_source or manager.tools.runtime),

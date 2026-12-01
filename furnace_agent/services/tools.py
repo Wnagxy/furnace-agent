@@ -208,7 +208,7 @@ class DomainTools:
     async def search_hwp(self, task_id: str, scope_ref: str, query: str, top_k: int = 20, offset: int = 0):
         """Return HWP candidate locations only; Hermes must still read_file the sources."""
         task, principal = self.guard(task_id, scope_ref)
-        if "wiki" not in principal.knowledge_scopes or task["request"].get("retrieval_mode", "wiki") != "hwp":
+        if "wiki" not in principal.knowledge_scopes or task["request"].get("retrieval_mode", "wiki") not in ("combined", "hwp"):
             raise PermissionError("HWP search requires an HWP task and shared-source access")
         return await asyncio.wait_for(asyncio.to_thread(self.hwp.search, query, top_k, offset), self.settings.tool_timeout)
 

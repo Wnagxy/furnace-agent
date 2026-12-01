@@ -154,6 +154,7 @@ class HermesAdapter:
             wiki_run = self._wiki_run
         instructions = (wiki_run.instructions(brief) if wiki_run else
                         Path("domain_skills/INNER_INSTRUCTIONS.md").read_text(encoding="utf-8-sig"))
+        instructions += "\n根据用户实际提问组织正文：单一问题直接用自然段回答，不编号；多个独立小问按原顺序以1、2、3、直接回答。解释依据和适用条件不单独算作小问。"
         from .orchestration import load_skills
         from .workflow import branch_plan, load_matrix
         skills = {s["id"]: s for s in load_skills()}
