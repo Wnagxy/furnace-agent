@@ -8,9 +8,9 @@ window.RiskView = (() => {
     if(scope.requested_time_range && JSON.stringify(scope.requested_time_range)!==JSON.stringify(scope.time_range)) host.append(element("p","risk-period",`原查询范围：${ResultView.stamp(scope.requested_time_range.start)} 至 ${ResultView.stamp(scope.requested_time_range.end)}；上方为实际算法窗口。`));
     if (value.answer_items?.length) {
       const answers = element('section','risk-overview');
-      for (const item of value.answer_items) {
+      for (const [index,item] of value.answer_items.entries()) {
         const paragraph = element('p','risk-conclusion');
-        paragraph.append(element('strong','',item.question),document.createTextNode(' '+item.text));
+        paragraph.textContent = (index + 1) + '、' + item.text;
         if (item.evidence_label) {
           const button = element('button','text-button risk-inline-evidence',item.evidence_label+' ↗');
           button.onclick = () => openEvidence('association',null,item.row_index);

@@ -81,7 +81,7 @@ def report_overview(report, pairs, actions, factors, row_links):
 
 
 def overview_text(items):
-    return '\n\n'.join(f"{item['question']} {item['text']}" for item in items)
+    return '\n\n'.join(f"{index}、{item['text']}" for index, item in enumerate(items, 1))
 
 
 def build_answer_cards(r,c,it,d4,question=''):

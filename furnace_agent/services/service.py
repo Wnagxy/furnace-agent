@@ -487,7 +487,7 @@ class Manager:
         turns = self.store.previous_turns(task)
         for turn in turns:
             answer = turn.get('answer') or ''
-            if answer.startswith('有没有异常？') or not answer:
+            if answer.startswith('1、') or not answer:
                 continue
             context = self.store.read_request_context(turn['task_id'], task['owner']) or {}
             if context.get('resolved_context', {}).get('risk_assessment'):
